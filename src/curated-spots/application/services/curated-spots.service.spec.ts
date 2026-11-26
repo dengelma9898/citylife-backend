@@ -7,7 +7,6 @@ import { CuratedSpot, KidsProfile } from '../../interfaces/curated-spot.interfac
 import { CuratedSpotStatus } from '../../domain/enums/curated-spot-status.enum';
 import { UpdateCuratedSpotDto } from '../../dto/update-curated-spot.dto';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { UsersService } from '../../../users/users.service';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
 import { KidsLocationType } from '../../domain/enums/kids-location-type.enum';
 import { KidsAgeGroup } from '../../domain/enums/kids-age-group.enum';
@@ -16,7 +15,6 @@ import { KidsEquipmentTag } from '../../domain/enums/kids-equipment-tag.enum';
 describe('CuratedSpotsService', () => {
   let service: CuratedSpotsService;
   let mockCache: Record<string, jest.Mock>;
-  let mockUsersService: Record<string, jest.Mock>;
   let mockNotificationService: Record<string, jest.Mock>;
   let mockSpotKeywordsService: Record<string, jest.Mock>;
   let findByIdSpy: jest.SpyInstance;
@@ -75,15 +73,13 @@ describe('CuratedSpotsService', () => {
       resolveNewKeywordNamesToIds: jest.fn(),
     };
     mockCache = { get: jest.fn(), set: jest.fn(), del: jest.fn() };
-    mockUsersService = { getAllUserProfilesWithIds: jest.fn().mockResolvedValue([]) };
-    mockNotificationService = { sendToUsers: jest.fn().mockResolvedValue(undefined) };
+    mockNotificationService = { broadcastToUsers: jest.fn().mockResolvedValue(undefined) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CuratedSpotsService,
         { provide: FirebaseService, useValue: { getFirestore: jest.fn() } },
         { provide: SpotKeywordsService, useValue: mockSpotKeywordsService },
         { provide: CACHE_MANAGER, useValue: mockCache },
-        { provide: UsersService, useValue: mockUsersService },
         { provide: NotificationService, useValue: mockNotificationService },
       ],
     }).compile();
@@ -610,22 +606,15 @@ describe('CuratedSpotsService', () => {
     describe('new kids spot notification', () => {
       const hiddenSpot = (overrides: Partial<CuratedSpot> = {}): CuratedSpot =>
         buildKidsSpot('k-new', 'Neuer Spot', {}, { status: CuratedSpotStatus.PENDING, ...overrides });
-      const usersWithPreferences = [
-        { id: 'u-on', profile: { notificationPreferences: { newKidsSpots: true } } },
-        { id: 'u-off', profile: { notificationPreferences: { newKidsSpots: false } } },
-        { id: 'u-empty-prefs', profile: { notificationPreferences: {} } },
-        { id: 'u-no-prefs', profile: {} },
-      ];
 
       beforeEach(() => {
-        mockUsersService.getAllUserProfilesWithIds.mockResolvedValue(usersWithPreferences);
         updateSpotSpy.mockImplementation((_id: string, s: CuratedSpot) => Promise.resolve(s));
       });
 
-      it('should notify only users with newKidsSpots explicitly enabled on activation', async () => {
+      it('should broadcast newKidsSpots notification on activation', async () => {
         findByIdSpy.mockResolvedValue(hiddenSpot());
         await service.update('k-new', { status: CuratedSpotStatus.ACTIVE });
-        expect(mockNotificationService.sendToUsers).toHaveBeenCalledWith(['u-on'], {
+        expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledWith('newKidsSpots', {
           title: 'Neuer Kids-Spot',
           body: 'Neuer Spot ist jetzt in den Kids-Spots verfügbar',
           data: { type: 'NEW_KIDS_SPOT', spotId: 'k-new', spotName: 'Neuer Spot' },
@@ -637,15 +626,6 @@ describe('CuratedSpotsService', () => {
         await service.update('k-new', { status: CuratedSpotStatus.ACTIVE });
         const persisted = updateSpotSpy.mock.calls[0][1] as CuratedSpot;
         expect(persisted.kidsNotificationSentAt).toMatch(/^\d{4}-/);
-      });
-
-      it('should not notify when no user has the preference enabled', async () => {
-        mockUsersService.getAllUserProfilesWithIds.mockResolvedValue(
-          usersWithPreferences.filter(({ id }) => id !== 'u-on'),
-        );
-        findByIdSpy.mockResolvedValue(hiddenSpot());
-        await service.update('k-new', { status: CuratedSpotStatus.ACTIVE });
-        expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
       });
 
       it('should notify when kids profile is added to an already visible spot', async () => {
@@ -660,13 +640,13 @@ describe('CuratedSpotsService', () => {
             isBadWeatherTip: false,
           },
         });
-        expect(mockNotificationService.sendToUsers).toHaveBeenCalledTimes(1);
+        expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledTimes(1);
       });
 
       it('should notify when the first photo makes the spot kids-visible', async () => {
         findByIdSpy.mockResolvedValue(buildKidsSpot('k-photo', 'Foto Spot', {}, { imageUrls: [] }));
         await service.appendImageUrls('k-photo', ['https://img/first.jpg']);
-        expect(mockNotificationService.sendToUsers).toHaveBeenCalledTimes(1);
+        expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledTimes(1);
       });
 
       it('should not notify on create because a new spot has no photo yet', async () => {
@@ -688,19 +668,19 @@ describe('CuratedSpotsService', () => {
           },
           'user-1',
         );
-        expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
+        expect(mockNotificationService.broadcastToUsers).not.toHaveBeenCalled();
       });
 
       it('should not notify when the spot stays invisible (no photo)', async () => {
         findByIdSpy.mockResolvedValue(hiddenSpot({ imageUrls: [] }));
         await service.update('k-new', { status: CuratedSpotStatus.ACTIVE });
-        expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
+        expect(mockNotificationService.broadcastToUsers).not.toHaveBeenCalled();
       });
 
       it('should not notify on plain edits of an already visible spot', async () => {
         findByIdSpy.mockResolvedValue(indoorToddlerFree);
         await service.update('k-indoor', { name: 'Umbenannt' });
-        expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
+        expect(mockNotificationService.broadcastToUsers).not.toHaveBeenCalled();
       });
 
       it('should never notify twice after reactivation', async () => {
@@ -708,7 +688,7 @@ describe('CuratedSpotsService', () => {
           hiddenSpot({ kidsNotificationSentAt: '2026-01-02T00:00:00.000Z' }),
         );
         await service.update('k-new', { status: CuratedSpotStatus.ACTIVE });
-        expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
+        expect(mockNotificationService.broadcastToUsers).not.toHaveBeenCalled();
         const persisted = updateSpotSpy.mock.calls[0][1] as CuratedSpot;
         expect(persisted.kidsNotificationSentAt).toBe('2026-01-02T00:00:00.000Z');
       });
@@ -728,23 +708,7 @@ describe('CuratedSpotsService', () => {
             isBadWeatherTip: false,
           },
         });
-        expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
-      });
-
-      it('should still save the spot when sending the notification fails', async () => {
-        mockNotificationService.sendToUsers.mockRejectedValue(new Error('FCM down'));
-        findByIdSpy.mockResolvedValue(hiddenSpot());
-        const result = await service.update('k-new', { status: CuratedSpotStatus.ACTIVE });
-        expect(result.status).toBe(CuratedSpotStatus.ACTIVE);
-        expect(updateSpotSpy).toHaveBeenCalledTimes(1);
-      });
-
-      it('should still save the spot when loading user profiles fails', async () => {
-        mockUsersService.getAllUserProfilesWithIds.mockRejectedValue(new Error('db down'));
-        findByIdSpy.mockResolvedValue(hiddenSpot());
-        const result = await service.update('k-new', { status: CuratedSpotStatus.ACTIVE });
-        expect(result.status).toBe(CuratedSpotStatus.ACTIVE);
-        expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
+        expect(mockNotificationService.broadcastToUsers).not.toHaveBeenCalled();
       });
     });
   });

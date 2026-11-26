@@ -1,6 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BusinessesService } from './businesses.service';
-import { UsersService } from '../../../users/users.service';
 import { BusinessCategoriesService } from '../../../business-categories/application/services/business-categories.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import {
@@ -34,12 +33,6 @@ describe('BusinessesService', () => {
   };
   let mockFirestore: { collection: jest.Mock };
 
-  const mockUsersService = {
-    getById: jest.fn(),
-    getAllBusinessUsers: jest.fn(),
-    getAllUserProfilesWithIds: jest.fn(),
-  };
-
   const mockBusinessCategoriesService = {
     getById: jest.fn(),
   };
@@ -53,8 +46,8 @@ describe('BusinessesService', () => {
   };
 
   const mockNotificationService = {
-    sendToUser: jest.fn(),
-    sendToUsers: jest.fn(),
+    broadcastToUsers: jest.fn().mockResolvedValue(undefined),
+    broadcastToBusinessUsers: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockPassScanService = {
@@ -126,7 +119,6 @@ describe('BusinessesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BusinessesService,
-        { provide: UsersService, useValue: mockUsersService },
         { provide: BusinessCategoriesService, useValue: mockBusinessCategoriesService },
         { provide: KeywordsService, useValue: mockKeywordsService },
         { provide: EventsService, useValue: mockEventsService },
@@ -286,7 +278,6 @@ describe('BusinessesService', () => {
     it('should set status to ACTIVE when isAdmin is true', async () => {
       const adminCreateData = { ...createData, isAdmin: true };
       mockCollection.add.mockResolvedValue({ id: 'admin-business-id' });
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
       const result = await service.create(adminCreateData);
       expect(result.status).toBe(BusinessStatus.ACTIVE);
     });
@@ -409,8 +400,6 @@ describe('BusinessesService', () => {
         id: 'business1',
         data: () => toFirestoreDoc(businessWithId, 'business1').data(),
       });
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
-      mockUsersService.getAllBusinessUsers.mockResolvedValue([]);
       const result = await service.updateStatus('business1', BusinessStatus.ACTIVE);
       expect(result).toBeDefined();
       expect(result.status).toBe(BusinessStatus.ACTIVE);
@@ -418,170 +407,63 @@ describe('BusinessesService', () => {
       expect(mockDoc.update).toHaveBeenCalled();
     });
 
-    it('should send business activated notification when status changes from PENDING to ACTIVE', async () => {
-      const mockBusinessWithId = ({
+    it('should broadcast newBusinesses and businessActivated notifications when status changes from PENDING to ACTIVE', async () => {
+      const mockBusinessWithId = {
         ...mockBusiness,
         id: 'business1',
-      });
+      };
       mockDoc.get.mockResolvedValue({
         exists: true,
         id: 'business1',
         data: () => toFirestoreDoc(mockBusinessWithId, 'business1').data(),
       });
-      const mockBusinessUser = {
-        id: 'business-user-1',
-        email: 'business@example.com',
-        businessIds: ['business1'],
-        createdAt: '2024-01-01',
-        updatedAt: '2024-01-01',
-        isDeleted: false,
-        needsReview: false,
-        notificationPreferences: {
-          businessActivated: true,
-        },
-      };
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
-      mockUsersService.getAllBusinessUsers.mockResolvedValue([mockBusinessUser]);
-      mockNotificationService.sendToUsers.mockResolvedValue(undefined);
       await service.updateStatus('business1', BusinessStatus.ACTIVE);
-      expect(mockUsersService.getAllBusinessUsers).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUsers).toHaveBeenCalledWith(['business-user-1'], {
-        title: 'Dein Business ist jetzt aktiv',
-        body: 'Test Business wurde freigeschaltet und ist jetzt sichtbar',
+      expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledWith('newBusinesses', {
+        title: 'Neuer Partner verfügbar',
+        body: 'Test Business ist jetzt verfügbar',
         data: {
-          type: 'BUSINESS_ACTIVATED',
+          type: 'NEW_BUSINESS',
           businessId: 'business1',
           businessName: 'Test Business',
-          previousStatus: 'PENDING',
-          newStatus: 'ACTIVE',
         },
       });
-    });
-
-    it('should not send business activated notification when preference is disabled', async () => {
-      const businessWithId = ({
-        ...mockBusiness,
-        id: 'business1',
-      });
-      mockDoc.get.mockResolvedValue({
-        exists: true,
-        id: 'business1',
-        data: () => toFirestoreDoc(businessWithId, 'business1').data(),
-      });
-      const mockBusinessUser = {
-        id: 'business-user-1',
-        email: 'business@example.com',
-        businessIds: ['business1'],
-        createdAt: '2024-01-01',
-        updatedAt: '2024-01-01',
-        isDeleted: false,
-        needsReview: false,
-        notificationPreferences: {
-          businessActivated: false,
+      expect(mockNotificationService.broadcastToBusinessUsers).toHaveBeenCalledWith(
+        'businessActivated',
+        {
+          title: 'Dein Business ist jetzt aktiv',
+          body: 'Test Business wurde freigeschaltet und ist jetzt sichtbar',
+          data: {
+            type: 'BUSINESS_ACTIVATED',
+            businessId: 'business1',
+            businessName: 'Test Business',
+            previousStatus: 'PENDING',
+            newStatus: 'ACTIVE',
+          },
         },
-      };
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
-      mockUsersService.getAllBusinessUsers.mockResolvedValue([mockBusinessUser]);
-      await service.updateStatus('business1', BusinessStatus.ACTIVE);
-      expect(mockUsersService.getAllBusinessUsers).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
-    });
-
-    it('should not send business activated notification when preference is undefined (default false)', async () => {
-      const businessWithId = ({
-        ...mockBusiness,
-        id: 'business1',
-      });
-      mockDoc.get.mockResolvedValue({
-        exists: true,
-        id: 'business1',
-        data: () => toFirestoreDoc(businessWithId, 'business1').data(),
-      });
-      const mockBusinessUser = {
-        id: 'business-user-1',
-        email: 'business@example.com',
-        businessIds: ['business1'],
-        createdAt: '2024-01-01',
-        updatedAt: '2024-01-01',
-        isDeleted: false,
-        needsReview: false,
-      };
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
-      mockUsersService.getAllBusinessUsers.mockResolvedValue([mockBusinessUser]);
-      await service.updateStatus('business1', BusinessStatus.ACTIVE);
-      expect(mockUsersService.getAllBusinessUsers).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
-    });
-
-    it('should only send notification to business users with matching businessId', async () => {
-      const mockBusinessWithId = ({
-        ...mockBusiness,
-        id: 'business1',
-      });
-      mockDoc.get.mockResolvedValue({
-        exists: true,
-        id: 'business1',
-        data: () => toFirestoreDoc(mockBusinessWithId, 'business1').data(),
-      });
-      const mockBusinessUser1 = {
-        id: 'business-user-1',
-        email: 'business1@example.com',
-        businessIds: ['business1'],
-        createdAt: '2024-01-01',
-        updatedAt: '2024-01-01',
-        isDeleted: false,
-        needsReview: false,
-        notificationPreferences: {
-          businessActivated: true,
-        },
-      };
-      const mockBusinessUser2 = {
-        id: 'business-user-2',
-        email: 'business2@example.com',
-        businessIds: ['business2'],
-        createdAt: '2024-01-01',
-        updatedAt: '2024-01-01',
-        isDeleted: false,
-        needsReview: false,
-        notificationPreferences: {
-          businessActivated: true,
-        },
-      };
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
-      mockUsersService.getAllBusinessUsers.mockResolvedValue([
-        mockBusinessUser1,
-        mockBusinessUser2,
-      ]);
-      mockNotificationService.sendToUsers.mockResolvedValue(undefined);
-      await service.updateStatus('business1', BusinessStatus.ACTIVE);
-      expect(mockNotificationService.sendToUsers).toHaveBeenCalledTimes(1);
-      expect(mockNotificationService.sendToUsers).toHaveBeenCalledWith(['business-user-1'], expect.any(Object));
-      expect(mockNotificationService.sendToUsers).not.toHaveBeenCalledWith(['business-user-2'], expect.any(Object));
+        expect.any(Function),
+      );
+      const filterFn = mockNotificationService.broadcastToBusinessUsers.mock.calls[0][2];
+      expect(filterFn({ businessIds: ['business1'] })).toBe(true);
+      expect(filterFn({ businessIds: ['business2'] })).toBe(false);
     });
 
     it('should not send notification for other status changes', async () => {
-      const mockActiveBusiness = ({
+      const mockActiveBusiness = {
         ...mockBusiness,
         status: BusinessStatus.ACTIVE,
-      });
-      const mockInactiveBusiness = ({
-        ...mockActiveBusiness,
-        status: BusinessStatus.INACTIVE,
-      });
-      const activeWithId = ({
+      };
+      const activeWithId = {
         ...mockActiveBusiness,
         id: 'business1',
-      });
+      };
       mockDoc.get.mockResolvedValue({
         exists: true,
         id: 'business1',
         data: () => toFirestoreDoc(activeWithId, 'business1').data(),
       });
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
-      mockUsersService.getAllBusinessUsers.mockResolvedValue([]);
       await service.updateStatus('business1', BusinessStatus.INACTIVE);
-      expect(mockUsersService.getAllBusinessUsers).not.toHaveBeenCalled();
-      expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
+      expect(mockNotificationService.broadcastToUsers).not.toHaveBeenCalled();
+      expect(mockNotificationService.broadcastToBusinessUsers).not.toHaveBeenCalled();
     });
   });
 

@@ -3,7 +3,6 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { randomUUID } from 'node:crypto';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { toFirestoreData } from '../../../firebase/firebase-mapper.util';
-import { UsersService } from '../../../users/users.service';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
 import { KidsSpotNotificationData } from '../../../notifications/domain/interfaces/notification-payload.interface';
 import {
@@ -34,7 +33,6 @@ export class CuratedSpotsService {
     private readonly firebaseService: FirebaseService,
     private readonly spotKeywordsService: SpotKeywordsService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
-    private readonly usersService: UsersService,
     private readonly notificationService: NotificationService,
   ) {}
 
@@ -363,36 +361,16 @@ export class CuratedSpotsService {
   }
 
   private async sendNewKidsSpotNotification(spot: CuratedSpot): Promise<void> {
-    try {
-      this.logger.log(`[NOTIFICATION] Starting new kids spot notification for spot ${spot.id}`);
-      const allUsers = await this.usersService.getAllUserProfilesWithIds();
-      const userIds = allUsers
-        .filter(({ profile }) => profile.notificationPreferences?.newKidsSpots === true)
-        .map(({ id }) => id);
-      if (userIds.length === 0) {
-        this.logger.warn(`[NOTIFICATION] No users to notify for kids spot ${spot.id}`);
-        return;
-      }
-      const data = {
-        type: 'NEW_KIDS_SPOT',
-        spotId: spot.id,
-        spotName: spot.name,
-      } satisfies KidsSpotNotificationData;
-      await this.notificationService.sendToUsers(userIds, {
-        title: 'Neuer Kids-Spot',
-        body: `${spot.name} ist jetzt in den Kids-Spots verfügbar`,
-        data,
-      });
-      this.logger.log(
-        `[NOTIFICATION] Completed kids spot notification for spot ${spot.id}. Sent to ${userIds.length} users.`,
-      );
-    } catch (error: unknown) {
-      const err = error as Error;
-      this.logger.error(
-        `[NOTIFICATION] Error sending kids spot notification for spot ${spot.id}: ${err.message}`,
-        err.stack,
-      );
-    }
+    const data = {
+      type: 'NEW_KIDS_SPOT',
+      spotId: spot.id,
+      spotName: spot.name,
+    } satisfies KidsSpotNotificationData;
+    await this.notificationService.broadcastToUsers('newKidsSpots', {
+      title: 'Neuer Kids-Spot',
+      body: `${spot.name} ist jetzt in den Kids-Spots verfügbar`,
+      data,
+    });
   }
 
   private toCuratedSpot(data: Record<string, unknown>, id: string): CuratedSpot {

@@ -4,7 +4,6 @@ import { JobOffersService } from './job-offers.service';
 import { JobOffer } from '../../interfaces/job-offer.interface';
 import { CreateJobOfferDto } from '../../dto/create-job-offer.dto';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
-import { UsersService } from '../../../users/users.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
 
 describe('JobOffersService', () => {
@@ -21,16 +20,9 @@ describe('JobOffersService', () => {
     add: jest.Mock;
     get: jest.Mock;
   };
-  let notificationService: jest.Mocked<Pick<NotificationService, 'sendToUser' | 'sendToUsers'>>;
-  let usersService: jest.Mocked<UsersService>;
 
   const mockNotificationService = {
-    sendToUser: jest.fn(),
-    sendToUsers: jest.fn(),
-  };
-
-  const mockUsersService = {
-    getAllUserProfilesWithIds: jest.fn(),
+    broadcastToUsers: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockJobOfferData = {
@@ -94,16 +86,10 @@ describe('JobOffersService', () => {
           provide: NotificationService,
           useValue: mockNotificationService,
         },
-        {
-          provide: UsersService,
-          useValue: mockUsersService,
-        },
       ],
     }).compile();
 
     service = module.get<JobOffersService>(JobOffersService);
-    notificationService = module.get(NotificationService);
-    usersService = module.get(UsersService);
   });
 
   afterEach(() => {
@@ -111,32 +97,32 @@ describe('JobOffersService', () => {
   });
 
   describe('create', () => {
-    it('should create a new job offer', async () => {
-      const createDto: CreateJobOfferDto = {
-        title: 'New Job',
-        generalDescription: 'New Description',
-        neededProfile: 'New Profile',
-        location: {
-          address: 'New Street',
-          latitude: 49.4521,
-          longitude: 11.0767,
-        },
-        typeOfEmployment: 'Full-time',
-        homeOffice: false,
-        startDate: '2024-01-01',
-        contactData: {
-          email: 'new@example.com',
-        },
-        link: 'https://example.com',
-        isHighlight: false,
-        jobOfferCategoryId: 'category1',
-        tasks: [],
-        benefits: [],
-        images: [],
-        companyLogo: '',
-      };
+    const createDto: CreateJobOfferDto = {
+      title: 'New Job',
+      generalDescription: 'New Description',
+      neededProfile: 'New Profile',
+      location: {
+        address: 'New Street',
+        latitude: 49.4521,
+        longitude: 11.0767,
+      },
+      typeOfEmployment: 'Full-time',
+      homeOffice: false,
+      startDate: '2024-01-01',
+      contactData: {
+        email: 'new@example.com',
+      },
+      link: 'https://example.com',
+      isHighlight: false,
+      jobOfferCategoryId: 'category1',
+      tasks: [],
+      benefits: [],
+      images: [],
+      companyLogo: '',
+    };
 
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
+    it('should create a new job offer and broadcast newJobOffers notification', async () => {
+      mockCollection.add.mockResolvedValue({ id: 'job-new' });
 
       const result = await service.create(createDto);
 
@@ -144,205 +130,16 @@ describe('JobOffersService', () => {
       expect(result.title).toBe(createDto.title);
       expect(result.generalDescription).toBe(createDto.generalDescription);
       expect(mockCollection.add).toHaveBeenCalled();
-    });
-
-    it('should send notification when preference is enabled', async () => {
-      const createDto: CreateJobOfferDto = {
-        title: 'New Job',
-        generalDescription: 'New Description',
-        neededProfile: 'New Profile',
-        location: {
-          address: 'New Street',
-          latitude: 49.4521,
-          longitude: 11.0767,
-        },
-        typeOfEmployment: 'Full-time',
-        homeOffice: false,
-        startDate: '2024-01-01',
-        contactData: {
-          email: 'new@example.com',
-        },
-        link: 'https://example.com',
-        isHighlight: false,
-        jobOfferCategoryId: 'category1',
-        tasks: [],
-        benefits: [],
-        images: [],
-        companyLogo: '',
-      };
-
-      const savedJobOffer: JobOffer = {
-        id: 'job-new',
-        ...createDto,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      mockCollection.add.mockResolvedValue({ id: savedJobOffer.id });
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([
-        {
-          id: 'user1',
-          profile: {
-            email: 'user1@test.com',
-            userType: 'USER' as any,
-            managementId: 'mgmt1',
-            notificationPreferences: {
-              newJobOffers: true,
-            },
-            businessHistory: [],
-          },
-        },
-      ]);
-
-      await service.create(createDto);
-
-      expect(mockUsersService.getAllUserProfilesWithIds).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUsers).toHaveBeenCalledWith(['user1'], {
+      expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledWith('newJobOffers', {
         title: 'Neues Job-Angebot',
         body: 'New Job - category1',
         data: {
           type: 'NEW_JOB_OFFER',
-          jobOfferId: savedJobOffer.id,
+          jobOfferId: 'job-new',
           jobTitle: 'New Job',
           jobOfferCategoryId: 'category1',
         },
       });
-    });
-
-    it('should not send notification when preference is disabled', async () => {
-      const createDto: CreateJobOfferDto = {
-        title: 'New Job',
-        generalDescription: 'New Description',
-        neededProfile: 'New Profile',
-        location: {
-          address: 'New Street',
-          latitude: 49.4521,
-          longitude: 11.0767,
-        },
-        typeOfEmployment: 'Full-time',
-        homeOffice: false,
-        startDate: '2024-01-01',
-        contactData: {
-          email: 'new@example.com',
-        },
-        link: 'https://example.com',
-        isHighlight: false,
-        jobOfferCategoryId: 'category1',
-        tasks: [],
-        benefits: [],
-        images: [],
-        companyLogo: '',
-      };
-
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([
-        {
-          id: 'user1',
-          profile: {
-            email: 'user1@test.com',
-            userType: 'USER' as any,
-            managementId: 'mgmt1',
-            notificationPreferences: {
-              newJobOffers: false,
-            },
-            businessHistory: [],
-          },
-        },
-      ]);
-
-      await service.create(createDto);
-
-      expect(mockUsersService.getAllUserProfilesWithIds).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
-    });
-
-    it('should not send notification when preference is undefined (default: false)', async () => {
-      const createDto: CreateJobOfferDto = {
-        title: 'New Job',
-        generalDescription: 'New Description',
-        neededProfile: 'New Profile',
-        location: {
-          address: 'New Street',
-          latitude: 49.4521,
-          longitude: 11.0767,
-        },
-        typeOfEmployment: 'Full-time',
-        homeOffice: false,
-        startDate: '2024-01-01',
-        contactData: {
-          email: 'new@example.com',
-        },
-        link: 'https://example.com',
-        isHighlight: false,
-        jobOfferCategoryId: 'category1',
-        tasks: [],
-        benefits: [],
-        images: [],
-        companyLogo: '',
-      };
-
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([
-        {
-          id: 'user1',
-          profile: {
-            email: 'user1@test.com',
-            userType: 'USER' as any,
-            managementId: 'mgmt1',
-            notificationPreferences: {},
-            businessHistory: [],
-          },
-        },
-      ]);
-
-      await service.create(createDto);
-
-      expect(mockUsersService.getAllUserProfilesWithIds).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
-    });
-
-    it('should handle notification errors gracefully', async () => {
-      const createDto: CreateJobOfferDto = {
-        title: 'New Job',
-        generalDescription: 'New Description',
-        neededProfile: 'New Profile',
-        location: {
-          address: 'New Street',
-          latitude: 49.4521,
-          longitude: 11.0767,
-        },
-        typeOfEmployment: 'Full-time',
-        homeOffice: false,
-        startDate: '2024-01-01',
-        contactData: {
-          email: 'new@example.com',
-        },
-        link: 'https://example.com',
-        isHighlight: false,
-        jobOfferCategoryId: 'category1',
-        tasks: [],
-        benefits: [],
-        images: [],
-        companyLogo: '',
-      };
-
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([
-        {
-          id: 'user1',
-          profile: {
-            email: 'user1@test.com',
-            userType: 'USER' as any,
-            managementId: 'mgmt1',
-            notificationPreferences: {
-              newJobOffers: true,
-            },
-            businessHistory: [],
-          },
-        },
-      ]);
-      mockNotificationService.sendToUsers.mockRejectedValue(new Error('Notification failed'));
-
-      const result = await service.create(createDto);
-
-      expect(result).toBeDefined();
-      expect(mockNotificationService.sendToUsers).toHaveBeenCalled();
     });
   });
 

@@ -33,8 +33,8 @@ describe('ContactService', () => {
   };
 
   const mockNotificationService = {
-    sendToUser: jest.fn(),
-    sendToUsers: jest.fn(),
+    notifyUser: jest.fn().mockResolvedValue(undefined),
+    notifyBusinessUser: jest.fn().mockResolvedValue(undefined),
   };
 
   const contactRequestToFirestoreData = (request: ContactRequest): Record<string, unknown> => {
@@ -246,105 +246,64 @@ describe('ContactService', () => {
       },
     };
 
-    it('should add admin response and send notification when preference is enabled', async () => {
+    it('should add admin response and notify user via NotificationService', async () => {
       configureFindById(mockContactRequest);
-      mockUsersService.getUserProfile.mockResolvedValue(mockUserProfile);
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
       const result = await service.addAdminResponse(mockRequestId, {
         userId: mockAdminId,
         message: 'Admin response',
       });
       expect(result).toBeDefined();
       expect(result.responded).toBe(true);
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith(mockUserId, {
-        title: 'Antwort auf deine Anfrage',
-        body: 'Du hast eine Antwort auf deine Allgemeine Anfrage erhalten',
-        data: {
-          type: 'CONTACT_REQUEST_RESPONSE',
-          contactRequestId: result.id,
-          requestType: ContactRequestType.GENERAL.toString(),
+      expect(mockNotificationService.notifyUser).toHaveBeenCalledWith(
+        mockUserId,
+        'contactRequestResponses',
+        {
+          title: 'Antwort auf deine Anfrage',
+          body: 'Du hast eine Antwort auf deine Allgemeine Anfrage erhalten',
+          data: {
+            type: 'CONTACT_REQUEST_RESPONSE',
+            contactRequestId: result.id,
+            requestType: ContactRequestType.GENERAL.toString(),
+          },
         },
-      });
-    });
-
-    it('should add admin response but not send notification when preference is disabled', async () => {
-      configureFindById(mockContactRequest);
-      mockUsersService.getUserProfile.mockResolvedValue({
-        notificationPreferences: {
-          contactRequestResponses: false,
-        },
-      });
-      const result = await service.addAdminResponse(mockRequestId, {
-        userId: mockAdminId,
-        message: 'Admin response',
-      });
-      expect(result).toBeDefined();
-      expect(result.responded).toBe(true);
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
-    });
-
-    it('should add admin response and send notification when preference is undefined (default: true)', async () => {
-      configureFindById(mockContactRequest);
-      mockUsersService.getUserProfile.mockResolvedValue({
-        notificationPreferences: {},
-      });
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
-      const result = await service.addAdminResponse(mockRequestId, {
-        userId: mockAdminId,
-        message: 'Admin response',
-      });
-      expect(result).toBeDefined();
-      expect(result.responded).toBe(true);
-      expect(mockNotificationService.sendToUser).toHaveBeenCalled();
+      );
     });
 
     it('should not send notification if contact request was already responded', async () => {
       const jsonData = mockContactRequest;
-      const alreadyRespondedRequest = ({
+      const alreadyRespondedRequest = {
         ...jsonData,
         messages: mockContactRequest.messages,
         responded: true,
-      });
+      };
       configureFindById(alreadyRespondedRequest);
       const result = await service.addAdminResponse(mockRequestId, {
         userId: mockAdminId,
         message: 'Second admin response',
       });
       expect(result).toBeDefined();
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
+      expect(mockNotificationService.notifyUser).not.toHaveBeenCalled();
     });
 
     it('should not send notification if contact request has no userId', async () => {
-      const requestWithoutUserId = ({
+      const requestWithoutUserId = {
         type: ContactRequestType.GENERAL,
         userId: undefined,
         messages: [
-          ({
+          {
             message: 'User message',
             userId: undefined,
             isAdminResponse: false,
-          }),
+          },
         ],
-      });
+      };
       configureFindById(requestWithoutUserId);
       const result = await service.addAdminResponse(mockRequestId, {
         userId: mockAdminId,
         message: 'Admin response',
       });
       expect(result).toBeDefined();
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
-    });
-
-    it('should handle notification sending errors gracefully', async () => {
-      configureFindById(mockContactRequest);
-      mockUsersService.getUserProfile.mockResolvedValue(mockUserProfile);
-      mockNotificationService.sendToUser.mockRejectedValue(new Error('Notification error'));
-      const result = await service.addAdminResponse(mockRequestId, {
-        userId: mockAdminId,
-        message: 'Admin response',
-      });
-      expect(result).toBeDefined();
-      expect(result.responded).toBe(true);
+      expect(mockNotificationService.notifyUser).not.toHaveBeenCalled();
     });
   });
 
@@ -352,17 +311,17 @@ describe('ContactService', () => {
     const mockRequestId = 'request123';
     const mockAdminId = 'admin123';
     const mockUserId = 'user123';
-    const mockContactRequest = ({
+    const mockContactRequest = {
       type: ContactRequestType.FEEDBACK,
       userId: mockUserId,
       messages: [
-        ({
+        {
           message: 'User message',
           userId: mockUserId,
           isAdminResponse: false,
-        }),
+        },
       ],
-    });
+    };
 
     const mockAdminUser = {
       id: mockAdminId,
@@ -370,31 +329,27 @@ describe('ContactService', () => {
       contactRequestIds: [mockRequestId],
     };
 
-    const mockUserProfile = {
-      notificationPreferences: {
-        contactRequestResponses: true,
-      },
-    };
-
-    it('should add admin message and send notification when admin responds', async () => {
+    it('should add admin message and notify user when admin responds', async () => {
       configureFindById(mockContactRequest);
       mockUsersService.getById.mockResolvedValue(mockAdminUser);
-      mockUsersService.getUserProfile.mockResolvedValue(mockUserProfile);
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
       const result = await service.addMessage(mockRequestId, mockAdminId, {
         message: 'Admin response',
       });
       expect(result).toBeDefined();
       expect(result.responded).toBe(true);
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith(mockUserId, {
-        title: 'Antwort auf deine Anfrage',
-        body: 'Du hast eine Antwort auf deine Feedback Anfrage erhalten',
-        data: {
-          type: 'CONTACT_REQUEST_RESPONSE',
-          contactRequestId: result.id,
-          requestType: ContactRequestType.FEEDBACK.toString(),
+      expect(mockNotificationService.notifyUser).toHaveBeenCalledWith(
+        mockUserId,
+        'contactRequestResponses',
+        {
+          title: 'Antwort auf deine Anfrage',
+          body: 'Du hast eine Antwort auf deine Feedback Anfrage erhalten',
+          data: {
+            type: 'CONTACT_REQUEST_RESPONSE',
+            contactRequestId: result.id,
+            requestType: ContactRequestType.FEEDBACK.toString(),
+          },
         },
-      });
+      );
     });
 
     it('should add user message but not send notification when user responds', async () => {
@@ -410,7 +365,7 @@ describe('ContactService', () => {
       });
       expect(result).toBeDefined();
       expect(result.responded).toBe(false);
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
+      expect(mockNotificationService.notifyUser).not.toHaveBeenCalled();
     });
   });
 
@@ -420,31 +375,31 @@ describe('ContactService', () => {
     const mockBusinessUserId = 'business-user-123';
     const mockBusinessId = 'business123';
 
-    const mockBusinessClaimRequest = ({
+    const mockBusinessClaimRequest = {
       type: ContactRequestType.BUSINESS_CLAIM,
       userId: mockBusinessUserId,
       businessId: mockBusinessId,
       messages: [
-        ({
+        {
           message: 'Business claim request',
           userId: mockBusinessUserId,
           isAdminResponse: false,
-        }),
+        },
       ],
-    });
+    };
 
-    const mockBusinessRequest = ({
+    const mockBusinessRequest = {
       type: ContactRequestType.BUSINESS_REQUEST,
       userId: mockBusinessUserId,
       businessId: mockBusinessId,
       messages: [
-        ({
+        {
           message: 'Business request',
           userId: mockBusinessUserId,
           isAdminResponse: false,
-        }),
+        },
       ],
-    });
+    };
 
     const mockBusinessUser = {
       id: mockBusinessUserId,
@@ -454,15 +409,11 @@ describe('ContactService', () => {
       updatedAt: '2024-01-01',
       isDeleted: false,
       needsReview: false,
-      notificationPreferences: {
-        businessContactRequestResponses: true,
-      },
     };
 
-    it('should send BUSINESS_CONTACT_REQUEST_RESPONSE notification for BUSINESS_CLAIM when preference is enabled', async () => {
+    it('should notify business user for BUSINESS_CLAIM', async () => {
       configureFindById(mockBusinessClaimRequest);
       mockUsersService.getBusinessUser.mockResolvedValue(mockBusinessUser);
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
       const result = await service.addAdminResponse(mockRequestId, {
         userId: mockAdminId,
         message: 'Admin response',
@@ -470,150 +421,80 @@ describe('ContactService', () => {
       expect(result).toBeDefined();
       expect(result.responded).toBe(true);
       expect(mockUsersService.getBusinessUser).toHaveBeenCalledWith(mockBusinessUserId);
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith(mockBusinessUserId, {
-        title: 'Antwort auf deine Business-Anfrage',
-        body: 'Du hast eine Antwort auf deine Geschäftsinhaber-Anfrage Anfrage erhalten',
-        data: {
-          type: 'BUSINESS_CONTACT_REQUEST_RESPONSE',
-          contactRequestId: result.id,
-          requestType: ContactRequestType.BUSINESS_CLAIM.toString(),
-          businessId: mockBusinessId,
+      expect(mockNotificationService.notifyBusinessUser).toHaveBeenCalledWith(
+        mockBusinessUserId,
+        'businessContactRequestResponses',
+        {
+          title: 'Antwort auf deine Business-Anfrage',
+          body: 'Du hast eine Antwort auf deine Geschäftsinhaber-Anfrage Anfrage erhalten',
+          data: {
+            type: 'BUSINESS_CONTACT_REQUEST_RESPONSE',
+            contactRequestId: result.id,
+            requestType: ContactRequestType.BUSINESS_CLAIM.toString(),
+            businessId: mockBusinessId,
+          },
         },
-      });
+      );
     });
 
-    it('should send BUSINESS_CONTACT_REQUEST_RESPONSE notification for BUSINESS_REQUEST when preference is enabled', async () => {
+    it('should notify business user for BUSINESS_REQUEST', async () => {
       configureFindById(mockBusinessRequest);
       mockUsersService.getBusinessUser.mockResolvedValue(mockBusinessUser);
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
       const result = await service.addAdminResponse(mockRequestId, {
         userId: mockAdminId,
         message: 'Admin response',
       });
       expect(result).toBeDefined();
       expect(result.responded).toBe(true);
-      expect(mockUsersService.getBusinessUser).toHaveBeenCalledWith(mockBusinessUserId);
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith(mockBusinessUserId, {
-        title: 'Antwort auf deine Business-Anfrage',
-        body: 'Du hast eine Antwort auf deine Geschäftsanfrage Anfrage erhalten',
-        data: {
-          type: 'BUSINESS_CONTACT_REQUEST_RESPONSE',
-          contactRequestId: result.id,
-          requestType: ContactRequestType.BUSINESS_REQUEST.toString(),
-          businessId: mockBusinessId,
+      expect(mockNotificationService.notifyBusinessUser).toHaveBeenCalledWith(
+        mockBusinessUserId,
+        'businessContactRequestResponses',
+        {
+          title: 'Antwort auf deine Business-Anfrage',
+          body: 'Du hast eine Antwort auf deine Geschäftsanfrage Anfrage erhalten',
+          data: {
+            type: 'BUSINESS_CONTACT_REQUEST_RESPONSE',
+            contactRequestId: result.id,
+            requestType: ContactRequestType.BUSINESS_REQUEST.toString(),
+            businessId: mockBusinessId,
+          },
         },
-      });
+      );
     });
 
-    it('should not send BUSINESS_CONTACT_REQUEST_RESPONSE notification for GENERAL/FEEDBACK requests', async () => {
-      const mockGeneralRequest = ({
-        type: ContactRequestType.GENERAL,
-        userId: mockBusinessUserId,
-        messages: [
-          ({
-            message: 'General request',
-            userId: mockBusinessUserId,
-            isAdminResponse: false,
-          }),
-        ],
-      });
-      configureFindById(mockGeneralRequest);
-      mockUsersService.getBusinessUser.mockResolvedValue(null);
-      mockUsersService.getUserProfile.mockResolvedValue({
-        notificationPreferences: {
-          contactRequestResponses: true,
-        },
-      });
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
-      const result = await service.addAdminResponse(mockRequestId, {
-        userId: mockAdminId,
-        message: 'Admin response',
-      });
-      expect(result).toBeDefined();
-      expect(mockUsersService.getBusinessUser).toHaveBeenCalledWith(mockBusinessUserId);
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith(mockBusinessUserId, {
-        title: 'Antwort auf deine Anfrage',
-        body: 'Du hast eine Antwort auf deine Allgemeine Anfrage erhalten',
-        data: {
-          type: 'CONTACT_REQUEST_RESPONSE',
-          contactRequestId: result.id,
-          requestType: ContactRequestType.GENERAL.toString(),
-        },
-      });
-    });
-
-    it('should not send BUSINESS_CONTACT_REQUEST_RESPONSE notification when preference is disabled', async () => {
-      const businessUserWithDisabledPreference = {
-        ...mockBusinessUser,
-        notificationPreferences: {
-          businessContactRequestResponses: false,
-        },
-      };
-      configureFindById(mockBusinessClaimRequest);
-      mockUsersService.getBusinessUser.mockResolvedValue(businessUserWithDisabledPreference);
-      const result = await service.addAdminResponse(mockRequestId, {
-        userId: mockAdminId,
-        message: 'Admin response',
-      });
-      expect(result).toBeDefined();
-      expect(result.responded).toBe(true);
-      expect(mockUsersService.getBusinessUser).toHaveBeenCalledWith(mockBusinessUserId);
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
-    });
-
-    it('should not send BUSINESS_CONTACT_REQUEST_RESPONSE notification when preference is undefined (default false)', async () => {
-      const businessUserWithoutPreference = {
-        ...mockBusinessUser,
-        notificationPreferences: undefined,
-      };
-      configureFindById(mockBusinessClaimRequest);
-      mockUsersService.getBusinessUser.mockResolvedValue(businessUserWithoutPreference);
-      const result = await service.addAdminResponse(mockRequestId, {
-        userId: mockAdminId,
-        message: 'Admin response',
-      });
-      expect(result).toBeDefined();
-      expect(result.responded).toBe(true);
-      expect(mockUsersService.getBusinessUser).toHaveBeenCalledWith(mockBusinessUserId);
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
-    });
-
-    it('should send CONTACT_REQUEST_RESPONSE to normal users for GENERAL/FEEDBACK requests', async () => {
+    it('should notify regular user for GENERAL/FEEDBACK requests without checking businessUser', async () => {
       const mockNormalUserId = 'normal-user-123';
-      const mockGeneralRequest = ({
+      const mockGeneralRequest = {
         type: ContactRequestType.GENERAL,
         userId: mockNormalUserId,
         messages: [
-          ({
+          {
             message: 'General request',
             userId: mockNormalUserId,
             isAdminResponse: false,
-          }),
+          },
         ],
-      });
+      };
       configureFindById(mockGeneralRequest);
-      mockUsersService.getBusinessUser.mockResolvedValue(null);
-      mockUsersService.getUserProfile.mockResolvedValue({
-        notificationPreferences: {
-          contactRequestResponses: true,
-        },
-      });
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
       const result = await service.addAdminResponse(mockRequestId, {
         userId: mockAdminId,
         message: 'Admin response',
       });
       expect(result).toBeDefined();
-      expect(mockUsersService.getBusinessUser).toHaveBeenCalledWith(mockNormalUserId);
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith(mockNormalUserId, {
-        title: 'Antwort auf deine Anfrage',
-        body: 'Du hast eine Antwort auf deine Allgemeine Anfrage erhalten',
-        data: {
-          type: 'CONTACT_REQUEST_RESPONSE',
-          contactRequestId: result.id,
-          requestType: ContactRequestType.GENERAL.toString(),
+      expect(mockNotificationService.notifyBusinessUser).not.toHaveBeenCalled();
+      expect(mockNotificationService.notifyUser).toHaveBeenCalledWith(
+        mockNormalUserId,
+        'contactRequestResponses',
+        {
+          title: 'Antwort auf deine Anfrage',
+          body: 'Du hast eine Antwort auf deine Allgemeine Anfrage erhalten',
+          data: {
+            type: 'CONTACT_REQUEST_RESPONSE',
+            contactRequestId: result.id,
+            requestType: ContactRequestType.GENERAL.toString(),
+          },
         },
-      });
+      );
     });
   });
 });

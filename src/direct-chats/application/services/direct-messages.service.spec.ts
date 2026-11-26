@@ -5,7 +5,6 @@ import { DirectChat } from '../../interfaces/direct-chat.interface';
 import { DirectChatsService } from './direct-chats.service';
 import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
-import { UsersService } from '../../../users/users.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
 
 describe('DirectMessagesService', () => {
@@ -44,12 +43,7 @@ describe('DirectMessagesService', () => {
   };
 
   const mockNotificationService = {
-    sendToUser: jest.fn(),
-    sendToUsers: jest.fn(),
-  };
-
-  const mockUsersService = {
-    getUserProfile: jest.fn(),
+    notifyUser: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockActiveChat = ({
@@ -145,7 +139,6 @@ describe('DirectMessagesService', () => {
         { provide: FirebaseService, useValue: mockFirebaseService },
         { provide: DirectChatsService, useValue: mockDirectChatsService },
         { provide: NotificationService, useValue: mockNotificationService },
-        { provide: UsersService, useValue: mockUsersService },
       ],
     }).compile();
     service = await module.resolve(DirectMessagesService);

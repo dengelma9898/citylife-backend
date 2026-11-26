@@ -288,109 +288,75 @@ export class ContactService {
   private async sendContactRequestResponseNotification(
     contactRequest: ContactRequest,
   ): Promise<void> {
-    try {
-      if (!contactRequest.userId) {
-        this.logger.debug(
-          `Contact request ${contactRequest.id} has no userId, skipping notification`,
-        );
-        return;
-      }
-      const isBusinessRequestType =
-        contactRequest.type === ContactRequestType.BUSINESS_CLAIM ||
-        contactRequest.type === ContactRequestType.BUSINESS_REQUEST;
-      const businessUser = await this.usersService.getBusinessUser(contactRequest.userId);
-      if (isBusinessRequestType && businessUser) {
-        await this.sendBusinessContactRequestResponseNotification(contactRequest);
-        return;
-      }
-      const userProfile = await this.usersService.getUserProfile(contactRequest.userId);
-      if (!userProfile) {
-        this.logger.warn(
-          `User profile not found for user ${contactRequest.userId}, skipping notification`,
-        );
-        return;
-      }
-      const notificationPreferences = userProfile.notificationPreferences;
-      const contactRequestResponsesEnabled =
-        notificationPreferences?.contactRequestResponses !== undefined
-          ? notificationPreferences.contactRequestResponses
-          : true;
-      if (!contactRequestResponsesEnabled) {
-        this.logger.debug(
-          `Contact request responses notifications disabled for user ${contactRequest.userId}`,
-        );
-        return;
-      }
-      const requestTypeLabels: Record<ContactRequestType, string> = {
-        [ContactRequestType.GENERAL]: 'Allgemeine',
-        [ContactRequestType.FEEDBACK]: 'Feedback',
-        [ContactRequestType.BUSINESS_CLAIM]: 'Geschäftsinhaber-Anfrage',
-        [ContactRequestType.BUSINESS_REQUEST]: 'Geschäftsanfrage',
-      };
-      const requestTypeLabel = requestTypeLabels[contactRequest.type] || 'Anfrage';
-      await this.notificationService.sendToUser(contactRequest.userId, {
-        title: 'Antwort auf deine Anfrage',
-        body: `Du hast eine Antwort auf deine ${requestTypeLabel} Anfrage erhalten`,
-        data: {
-          type: 'CONTACT_REQUEST_RESPONSE',
-          contactRequestId: contactRequest.id,
-          requestType: contactRequest.type.toString(),
-        },
-      });
+    if (!contactRequest.userId) {
       this.logger.debug(
-        `Successfully sent contact request response notification to user ${contactRequest.userId}`,
+        `Contact request ${contactRequest.id} has no userId, skipping notification`,
       );
-    } catch (error: any) {
-      this.logger.error(
-        `Error sending contact request response notification: ${error.message}`,
-        error.stack,
-      );
+      return;
     }
+    const isBusinessRequestType =
+      contactRequest.type === ContactRequestType.BUSINESS_CLAIM ||
+      contactRequest.type === ContactRequestType.BUSINESS_REQUEST;
+    if (isBusinessRequestType) {
+      try {
+        const businessUser = await this.usersService.getBusinessUser(contactRequest.userId);
+        if (businessUser) {
+          await this.sendBusinessContactRequestResponseNotification(contactRequest);
+          return;
+        }
+      } catch (error: any) {
+        this.logger.error(
+          `Error checking business user for contact request ${contactRequest.id}: ${error.message}`,
+          error.stack,
+        );
+        return;
+      }
+    }
+    const requestTypeLabels: Record<ContactRequestType, string> = {
+      [ContactRequestType.GENERAL]: 'Allgemeine',
+      [ContactRequestType.FEEDBACK]: 'Feedback',
+      [ContactRequestType.BUSINESS_CLAIM]: 'Geschäftsinhaber-Anfrage',
+      [ContactRequestType.BUSINESS_REQUEST]: 'Geschäftsanfrage',
+    };
+    const requestTypeLabel = requestTypeLabels[contactRequest.type] || 'Anfrage';
+    await this.notificationService.notifyUser(contactRequest.userId, 'contactRequestResponses', {
+      title: 'Antwort auf deine Anfrage',
+      body: `Du hast eine Antwort auf deine ${requestTypeLabel} Anfrage erhalten`,
+      data: {
+        type: 'CONTACT_REQUEST_RESPONSE',
+        contactRequestId: contactRequest.id,
+        requestType: contactRequest.type.toString(),
+      },
+    });
   }
 
   private async sendBusinessContactRequestResponseNotification(
     contactRequest: ContactRequest,
   ): Promise<void> {
-    try {
-      if (!contactRequest.userId) {
-        this.logger.debug(
-          `Contact request ${contactRequest.id} has no userId, skipping business notification`,
-        );
-        return;
-      }
-      const isBusinessRequestType =
-        contactRequest.type === ContactRequestType.BUSINESS_CLAIM ||
-        contactRequest.type === ContactRequestType.BUSINESS_REQUEST;
-      if (!isBusinessRequestType) {
-        this.logger.debug(
-          `Contact request ${contactRequest.id} is not a business request type, skipping business notification`,
-        );
-        return;
-      }
-      const businessUser = await this.usersService.getBusinessUser(contactRequest.userId);
-      if (!businessUser) {
-        this.logger.debug(
-          `Business user not found for user ${contactRequest.userId}, skipping business notification`,
-        );
-        return;
-      }
-      const notificationPreferences = businessUser.notificationPreferences;
-      const businessContactRequestResponsesEnabled =
-        notificationPreferences?.businessContactRequestResponses !== undefined
-          ? notificationPreferences.businessContactRequestResponses
-          : false;
-      if (!businessContactRequestResponsesEnabled) {
-        this.logger.debug(
-          `Business contact request responses notifications disabled for business user ${contactRequest.userId}`,
-        );
-        return;
-      }
-      const requestTypeLabels: Partial<Record<ContactRequestType, string>> = {
-        [ContactRequestType.BUSINESS_CLAIM]: 'Geschäftsinhaber-Anfrage',
-        [ContactRequestType.BUSINESS_REQUEST]: 'Geschäftsanfrage',
-      };
-      const requestTypeLabel = requestTypeLabels[contactRequest.type] || 'Business-Anfrage';
-      await this.notificationService.sendToUser(contactRequest.userId, {
+    if (!contactRequest.userId) {
+      this.logger.debug(
+        `Contact request ${contactRequest.id} has no userId, skipping business notification`,
+      );
+      return;
+    }
+    const isBusinessRequestType =
+      contactRequest.type === ContactRequestType.BUSINESS_CLAIM ||
+      contactRequest.type === ContactRequestType.BUSINESS_REQUEST;
+    if (!isBusinessRequestType) {
+      this.logger.debug(
+        `Contact request ${contactRequest.id} is not a business request type, skipping business notification`,
+      );
+      return;
+    }
+    const requestTypeLabels: Partial<Record<ContactRequestType, string>> = {
+      [ContactRequestType.BUSINESS_CLAIM]: 'Geschäftsinhaber-Anfrage',
+      [ContactRequestType.BUSINESS_REQUEST]: 'Geschäftsanfrage',
+    };
+    const requestTypeLabel = requestTypeLabels[contactRequest.type] || 'Business-Anfrage';
+    await this.notificationService.notifyBusinessUser(
+      contactRequest.userId,
+      'businessContactRequestResponses',
+      {
         title: 'Antwort auf deine Business-Anfrage',
         body: `Du hast eine Antwort auf deine ${requestTypeLabel} Anfrage erhalten`,
         data: {
@@ -399,15 +365,7 @@ export class ContactService {
           requestType: contactRequest.type.toString(),
           businessId: contactRequest.businessId || undefined,
         },
-      });
-      this.logger.debug(
-        `Successfully sent business contact request response notification to business user ${contactRequest.userId}`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `Error sending business contact request response notification: ${error.message}`,
-        error.stack,
-      );
-    }
+      },
+    );
   }
 }

@@ -1,11 +1,10 @@
-import { Injectable, Logger, Inject, forwardRef, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { CreateJobOfferDto } from '../../dto/create-job-offer.dto';
 import { JobOffer } from '../../interfaces/job-offer.interface';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { toFirestoreData } from '../../../firebase/firebase-mapper.util';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
-import { UsersService } from '../../../users/users.service';
 
 @Injectable()
 export class JobOffersService {
@@ -15,8 +14,6 @@ export class JobOffersService {
   constructor(
     private readonly firebaseService: FirebaseService,
     private readonly notificationService: NotificationService,
-    @Inject(forwardRef(() => UsersService))
-    private readonly usersService: UsersService,
   ) {}
 
   private toJobOffer(data: Record<string, unknown>, id: string): JobOffer {
@@ -115,54 +112,15 @@ export class JobOffersService {
   }
 
   private async sendNewJobOfferNotification(jobOffer: JobOffer): Promise<void> {
-    try {
-      this.logger.log(`[NOTIFICATION] Starting notification process for job offer ${jobOffer.id}`);
-      this.logger.debug(`[NOTIFICATION] Job offer title: ${jobOffer.title}`);
-      const allUsers = await this.usersService.getAllUserProfilesWithIds();
-      if (!allUsers || !Array.isArray(allUsers)) {
-        this.logger.warn(
-          `[NOTIFICATION] getAllUserProfilesWithIds returned invalid data: ${allUsers}`,
-        );
-        return;
-      }
-      this.logger.debug(`[NOTIFICATION] Found ${allUsers.length} total users`);
-      const usersToNotify = allUsers.filter(({ id, profile }) => {
-        const notificationPreferences = profile.notificationPreferences;
-        const newJobOffersEnabled =
-          notificationPreferences?.newJobOffers !== undefined
-            ? notificationPreferences.newJobOffers
-            : false;
-        if (!newJobOffersEnabled) {
-          this.logger.debug(`[NOTIFICATION] User ${id} has newJobOffers disabled`);
-        }
-        return newJobOffersEnabled;
-      });
-      this.logger.log(
-        `[NOTIFICATION] Filtered to ${usersToNotify.length} users with newJobOffers enabled`,
-      );
-      if (usersToNotify.length === 0) {
-        this.logger.warn(`[NOTIFICATION] No users to notify for job offer ${jobOffer.id}`);
-        return;
-      }
-      const userIds = usersToNotify.map(({ id }) => id);
-      await this.notificationService.sendToUsers(userIds, {
-        title: 'Neues Job-Angebot',
-        body: `${jobOffer.title} - ${jobOffer.jobOfferCategoryId}`,
-        data: {
-          type: 'NEW_JOB_OFFER',
-          jobOfferId: jobOffer.id,
-          jobTitle: jobOffer.title,
-          jobOfferCategoryId: jobOffer.jobOfferCategoryId,
-        },
-      });
-      this.logger.log(
-        `[NOTIFICATION] Completed notification process for job offer ${jobOffer.id}. Sent to ${usersToNotify.length} users.`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `[NOTIFICATION] Error sending new job offer notification for job offer ${jobOffer.id}: ${error.message}`,
-        error.stack,
-      );
-    }
+    await this.notificationService.broadcastToUsers('newJobOffers', {
+      title: 'Neues Job-Angebot',
+      body: `${jobOffer.title} - ${jobOffer.jobOfferCategoryId}`,
+      data: {
+        type: 'NEW_JOB_OFFER',
+        jobOfferId: jobOffer.id,
+        jobTitle: jobOffer.title,
+        jobOfferCategoryId: jobOffer.jobOfferCategoryId,
+      },
+    });
   }
 }

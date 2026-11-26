@@ -195,29 +195,15 @@ export class EasterEggHuntService {
   }
 
   private async sendWinnerNotification(userId: string, egg: EasterEgg): Promise<void> {
-    try {
-      const userProfile = await this.usersService.getUserProfile(userId);
-      if (!userProfile) {
-        return;
-      }
-      const preferences = userProfile.notificationPreferences;
-      const isEnabled =
-        preferences?.easterEggHuntWinner !== undefined ? preferences.easterEggHuntWinner : false;
-      if (!isEnabled) {
-        return;
-      }
-      await this.notificationService.sendToUser(userId, {
-        title: 'Du hast gewonnen!',
-        body: `Herzlichen Glückwunsch! Du hast bei "${egg.title}" gewonnen!`,
-        data: {
-          type: 'EASTER_EGG_HUNT_WINNER',
-          eggId: egg.id,
-          eggTitle: egg.title,
-          prizeDescription: egg.prizeDescription || '',
-        },
-      });
-    } catch (error) {
-      this.logger.error(`Failed to send winner notification to user ${userId}: ${error.message}`);
-    }
+    await this.notificationService.notifyUser(userId, 'easterEggHuntWinner', {
+      title: 'Du hast gewonnen!',
+      body: `Herzlichen Glückwunsch! Du hast bei "${egg.title}" gewonnen!`,
+      data: {
+        type: 'EASTER_EGG_HUNT_WINNER',
+        eggId: egg.id,
+        eggTitle: egg.title,
+        prizeDescription: egg.prizeDescription || '',
+      },
+    });
   }
 }

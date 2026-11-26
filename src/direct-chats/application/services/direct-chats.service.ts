@@ -361,45 +361,17 @@ export class DirectChatsService {
     chat: DirectChat,
     senderProfile: UserProfile,
   ): Promise<void> {
-    try {
-      const invitedUserProfile = await this.usersService.getUserProfile(chat.invitedUserId);
-      if (!invitedUserProfile) {
-        this.logger.warn(
-          `Invited user profile not found for user ${chat.invitedUserId}, skipping notification`,
-        );
-        return;
-      }
-      const notificationPreferences = invitedUserProfile.notificationPreferences;
-      const directChatRequestsEnabled =
-        notificationPreferences?.directChatRequests !== undefined
-          ? notificationPreferences.directChatRequests
-          : false;
-      if (!directChatRequestsEnabled) {
-        this.logger.debug(
-          `Direct chat requests notifications disabled for user ${chat.invitedUserId}`,
-        );
-        return;
-      }
-      const senderName = senderProfile.name || 'Jemand';
-      await this.notificationService.sendToUser(chat.invitedUserId, {
-        title: 'Neue Chat-Anfrage',
-        body: `${senderName} möchte mit dir chatten`,
-        data: {
-          type: 'DIRECT_CHAT_REQUEST',
-          chatId: chat.id,
-          senderId: chat.creatorId,
-          senderName,
-        },
-      });
-      this.logger.debug(
-        `Successfully sent direct chat request notification to user ${chat.invitedUserId}`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `Error sending direct chat request notification: ${error.message}`,
-        error.stack,
-      );
-    }
+    const senderName = senderProfile.name || 'Jemand';
+    await this.notificationService.notifyUser(chat.invitedUserId, 'directChatRequests', {
+      title: 'Neue Chat-Anfrage',
+      body: `${senderName} möchte mit dir chatten`,
+      data: {
+        type: 'DIRECT_CHAT_REQUEST',
+        chatId: chat.id,
+        senderId: chat.creatorId,
+        senderName,
+      },
+    });
   }
 
   private async updateUserDirectChatIds(

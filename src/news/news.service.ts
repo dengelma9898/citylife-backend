@@ -510,49 +510,18 @@ export class NewsService {
   }
 
   private async sendNewNewsNotification(newsItem: NewsItem): Promise<void> {
-    try {
-      this.logger.log(`[NOTIFICATION] Starting notification process for news ${newsItem.id}`);
-      const newsTitle =
-        newsItem.type === 'poll'
-          ? (newsItem as PollNewsItem).question
-          : (newsItem as TextNewsItem | ImageNewsItem).content;
-      this.logger.debug(`[NOTIFICATION] News title: ${newsTitle}`);
-      const allUsers = await this.usersService.getAllUserProfilesWithIds();
-      this.logger.debug(`[NOTIFICATION] Found ${allUsers.length} total users`);
-      const usersToNotify = allUsers.filter(({ id, profile }) => {
-        const notificationPreferences = profile.notificationPreferences;
-        const newNewsEnabled =
-          notificationPreferences?.newNews !== undefined ? notificationPreferences.newNews : false;
-        if (!newNewsEnabled) {
-          this.logger.debug(`[NOTIFICATION] User ${id} has newNews disabled`);
-        }
-        return newNewsEnabled;
-      });
-      this.logger.log(
-        `[NOTIFICATION] Filtered to ${usersToNotify.length} users with newNews enabled`,
-      );
-      if (usersToNotify.length === 0) {
-        this.logger.warn(`[NOTIFICATION] No users to notify for news ${newsItem.id}`);
-        return;
-      }
-      const userIds = usersToNotify.map(({ id }) => id);
-      await this.notificationService.sendToUsers(userIds, {
-        title: 'Neue Nachricht verfügbar',
-        body: newsTitle,
-        data: {
-          type: 'NEW_NEWS',
-          newsId: newsItem.id,
-          newsTitle: newsTitle,
-        },
-      });
-      this.logger.log(
-        `[NOTIFICATION] Completed notification process for news ${newsItem.id}. Sent to ${usersToNotify.length} users.`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `[NOTIFICATION] Error sending new news notification for news ${newsItem.id}: ${error.message}`,
-        error.stack,
-      );
-    }
+    const newsTitle =
+      newsItem.type === 'poll'
+        ? (newsItem as PollNewsItem).question
+        : (newsItem as TextNewsItem | ImageNewsItem).content;
+    await this.notificationService.broadcastToUsers('newNews', {
+      title: 'Neue Nachricht verfügbar',
+      body: newsTitle,
+      data: {
+        type: 'NEW_NEWS',
+        newsId: newsItem.id,
+        newsTitle: newsTitle,
+      },
+    });
   }
 }

@@ -17,8 +17,8 @@ import { NotFoundException } from '@nestjs/common';
 describe('SpecialPollsService', () => {
   let service: SpecialPollsService;
   let mockFirebaseService: { getFirestore: jest.Mock };
-  let mockUsersService: { getById: jest.Mock; getAllUserProfilesWithIds: jest.Mock };
-  let mockNotificationService: jest.Mocked<Pick<NotificationService, 'sendToUser' | 'sendToUsers'>>;
+  let mockUsersService: { getById: jest.Mock };
+  let mockNotificationService: jest.Mocked<Pick<NotificationService, 'broadcastToUsers'>>;
 
   const rawPollDoc = {
     title: 'Test Poll',
@@ -84,12 +84,10 @@ describe('SpecialPollsService', () => {
 
     mockUsersService = {
       getById: jest.fn(),
-      getAllUserProfilesWithIds: jest.fn(),
     };
 
     mockNotificationService = {
-      sendToUser: jest.fn(),
-      sendToUsers: jest.fn(),
+      broadcastToUsers: jest.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -297,10 +295,9 @@ describe('SpecialPollsService', () => {
   });
 
   describe('create', () => {
-    it('should create a new special poll', async () => {
+    it('should create a new special poll and broadcast newSurveys notification', async () => {
       const mockFirestore = createFirestoreMock();
       mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
 
       const createDto: CreateSpecialPollDto = {
         title: 'New Poll',
@@ -314,46 +311,7 @@ describe('SpecialPollsService', () => {
       expect(mockFirestore.collection().add).toHaveBeenCalledWith(
         expect.objectContaining({ status: SpecialPollStatus.ACTIVE }),
       );
-    });
-
-    it('should persist isHighlighted when provided', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([]);
-
-      await service.create({ title: 'New Poll', isHighlighted: true });
-
-      expect(mockFirestore.collection().add).toHaveBeenCalledWith(
-        expect.objectContaining({ isHighlighted: true }),
-      );
-    });
-
-    it('should send notification when preference is enabled', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([
-        {
-          id: 'user1',
-          profile: {
-            email: 'user1@test.com',
-            userType: 'USER' as any,
-            managementId: 'mgmt1',
-            notificationPreferences: {
-              newSurveys: true,
-            },
-            businessHistory: [],
-          },
-        },
-      ]);
-
-      const createDto: CreateSpecialPollDto = {
-        title: 'New Poll',
-      };
-
-      await service.create(createDto);
-
-      expect(mockUsersService.getAllUserProfilesWithIds).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUsers).toHaveBeenCalledWith(['user1'], {
+      expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledWith('newSurveys', {
         title: 'Neue Umfrage verfügbar',
         body: 'New Poll',
         data: {
@@ -364,85 +322,15 @@ describe('SpecialPollsService', () => {
       });
     });
 
-    it('should not send notification when preference is disabled', async () => {
+    it('should persist isHighlighted when provided', async () => {
       const mockFirestore = createFirestoreMock();
       mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([
-        {
-          id: 'user1',
-          profile: {
-            email: 'user1@test.com',
-            userType: 'USER' as any,
-            managementId: 'mgmt1',
-            notificationPreferences: {
-              newSurveys: false,
-            },
-            businessHistory: [],
-          },
-        },
-      ]);
 
-      const createDto: CreateSpecialPollDto = {
-        title: 'New Poll',
-      };
+      await service.create({ title: 'New Poll', isHighlighted: true });
 
-      await service.create(createDto);
-
-      expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
-    });
-
-    it('should not send notification when preference is undefined (default: false)', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([
-        {
-          id: 'user1',
-          profile: {
-            email: 'user1@test.com',
-            userType: 'USER' as any,
-            managementId: 'mgmt1',
-            notificationPreferences: {},
-            businessHistory: [],
-          },
-        },
-      ]);
-
-      const createDto: CreateSpecialPollDto = {
-        title: 'New Poll',
-      };
-
-      await service.create(createDto);
-
-      expect(mockNotificationService.sendToUsers).not.toHaveBeenCalled();
-    });
-
-    it('should handle notification errors gracefully', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-      mockUsersService.getAllUserProfilesWithIds.mockResolvedValue([
-        {
-          id: 'user1',
-          profile: {
-            email: 'user1@test.com',
-            userType: 'USER' as any,
-            managementId: 'mgmt1',
-            notificationPreferences: {
-              newSurveys: true,
-            },
-            businessHistory: [],
-          },
-        },
-      ]);
-      mockNotificationService.sendToUsers.mockRejectedValue(new Error('Notification failed'));
-
-      const createDto: CreateSpecialPollDto = {
-        title: 'New Poll',
-      };
-
-      const result = await service.create(createDto);
-
-      expect(result).toBeDefined();
-      expect(mockNotificationService.sendToUsers).toHaveBeenCalled();
+      expect(mockFirestore.collection().add).toHaveBeenCalledWith(
+        expect.objectContaining({ isHighlighted: true }),
+      );
     });
   });
 

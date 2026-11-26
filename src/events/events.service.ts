@@ -3,7 +3,6 @@ import {
   Inject,
   Logger,
   NotFoundException,
-  forwardRef,
   BadRequestException,
 } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
@@ -12,7 +11,6 @@ import { CreateEventDto } from './dto/create-event.dto';
 import { FirebaseService } from '../firebase/firebase.service';
 import { DateTimeUtils } from '../utils/date-time.utils';
 import { NotificationService } from '../notifications/application/services/notification.service';
-import { UsersService } from '../users/users.service';
 import { EventStatus } from './enums/event-status.enum';
 import { EventCategoriesService } from '../event-categories/services/event-categories.service';
 import {
@@ -31,8 +29,6 @@ export class EventsService {
   constructor(
     private readonly firebaseService: FirebaseService,
     private readonly notificationService: NotificationService,
-    @Inject(forwardRef(() => UsersService))
-    private readonly usersService: UsersService,
     private readonly eventCategoriesService: EventCategoriesService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
@@ -445,49 +441,16 @@ export class EventsService {
   }
 
   private async sendNewEventNotification(event: Event): Promise<void> {
-    try {
-      this.logger.log(`[NOTIFICATION] Starting notification process for event ${event.id}`);
-      this.logger.debug(`[NOTIFICATION] Event title: ${event.title}`);
-      const allUsers = await this.usersService.getAllUserProfilesWithIds();
-      this.logger.debug(`[NOTIFICATION] Found ${allUsers.length} total users`);
-      const usersToNotify = allUsers.filter(({ id, profile }) => {
-        const notificationPreferences = profile.notificationPreferences;
-        const newEventsEnabled =
-          notificationPreferences?.newEvents !== undefined
-            ? notificationPreferences.newEvents
-            : true;
-        if (!newEventsEnabled) {
-          this.logger.debug(`[NOTIFICATION] User ${id} has newEvents disabled`);
-        }
-        return newEventsEnabled;
-      });
-      this.logger.log(
-        `[NOTIFICATION] Filtered to ${usersToNotify.length} users with newEvents enabled`,
-      );
-      if (usersToNotify.length === 0) {
-        this.logger.warn(`[NOTIFICATION] No users to notify for event ${event.id}`);
-        return;
-      }
-      const userIds = usersToNotify.map(({ id }) => id);
-      await this.notificationService.sendToUsers(userIds, {
-        title: 'Neues Event verfügbar',
-        body: `${event.title} - ${event.categoryId}`,
-        data: {
-          type: 'NEW_EVENT',
-          eventId: event.id,
-          eventTitle: event.title,
-          categoryId: event.categoryId,
-        },
-      });
-      this.logger.log(
-        `[NOTIFICATION] Completed notification process for event ${event.id}. Sent to ${usersToNotify.length} users.`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `[NOTIFICATION] Error sending new event notification for event ${event.id}: ${error.message}`,
-        error.stack,
-      );
-    }
+    await this.notificationService.broadcastToUsers('newEvents', {
+      title: 'Neues Event verfügbar',
+      body: `${event.title} - ${event.categoryId}`,
+      data: {
+        type: 'NEW_EVENT',
+        eventId: event.id,
+        eventTitle: event.title,
+        categoryId: event.categoryId,
+      },
+    });
   }
 
   private determineUpdateType(
@@ -511,38 +474,10 @@ export class EventsService {
   }
 
   private async sendEventUpdateNotification(event: Event, oldEvent: Event): Promise<void> {
-    try {
-      this.logger.log(`[NOTIFICATION] Starting update notification process for event ${event.id}`);
-      this.logger.debug(`[NOTIFICATION] Event title: ${event.title}`);
-      const allUsers = await this.usersService.getAllUserProfilesWithIds();
-      this.logger.debug(`[NOTIFICATION] Found ${allUsers.length} total users`);
-      const updateType = this.determineUpdateType(oldEvent, event);
-      this.logger.debug(`[NOTIFICATION] Update type: ${updateType}`);
-      const usersToNotify = allUsers.filter(({ id, profile }) => {
-        const favoriteEventIds = profile.favoriteEventIds || [];
-        const hasEventFavorited = favoriteEventIds.includes(event.id);
-        if (!hasEventFavorited) {
-          return false;
-        }
-        const notificationPreferences = profile.notificationPreferences;
-        const eventUpdatesEnabled =
-          notificationPreferences?.eventUpdates !== undefined
-            ? notificationPreferences.eventUpdates
-            : true;
-        if (!eventUpdatesEnabled) {
-          this.logger.debug(`[NOTIFICATION] User ${id} has eventUpdates disabled`);
-        }
-        return eventUpdatesEnabled;
-      });
-      this.logger.log(
-        `[NOTIFICATION] Filtered to ${usersToNotify.length} users with event favorited and eventUpdates enabled`,
-      );
-      if (usersToNotify.length === 0) {
-        this.logger.warn(`[NOTIFICATION] No users to notify for event update ${event.id}`);
-        return;
-      }
-      const userIds = usersToNotify.map(({ id }) => id);
-      await this.notificationService.sendToUsers(userIds, {
+    const updateType = this.determineUpdateType(oldEvent, event);
+    await this.notificationService.broadcastToUsers(
+      'eventUpdates',
+      {
         title: 'Event wurde aktualisiert',
         body: `${event.title} wurde aktualisiert`,
         data: {
@@ -551,16 +486,9 @@ export class EventsService {
           eventTitle: event.title,
           updateType,
         },
-      });
-      this.logger.log(
-        `[NOTIFICATION] Completed update notification process for event ${event.id}. Sent to ${usersToNotify.length} users.`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `[NOTIFICATION] Error sending event update notification for event ${event.id}: ${error.message}`,
-        error.stack,
-      );
-    }
+      },
+      ({ profile }) => (profile.favoriteEventIds || []).includes(event.id),
+    );
   }
 
   /**

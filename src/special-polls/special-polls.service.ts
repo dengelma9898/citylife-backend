@@ -339,47 +339,14 @@ export class SpecialPollsService {
   }
 
   private async sendNewSurveyNotification(specialPoll: SpecialPoll): Promise<void> {
-    try {
-      this.logger.log(`[NOTIFICATION] Starting notification process for survey ${specialPoll.id}`);
-      this.logger.debug(`[NOTIFICATION] Survey title: ${specialPoll.title}`);
-      const allUsers = await this.usersService.getAllUserProfilesWithIds();
-      this.logger.debug(`[NOTIFICATION] Found ${allUsers.length} total users`);
-      const usersToNotify = allUsers.filter(({ id, profile }) => {
-        const notificationPreferences = profile.notificationPreferences;
-        const newSurveysEnabled =
-          notificationPreferences?.newSurveys !== undefined
-            ? notificationPreferences.newSurveys
-            : false;
-        if (!newSurveysEnabled) {
-          this.logger.debug(`[NOTIFICATION] User ${id} has newSurveys disabled`);
-        }
-        return newSurveysEnabled;
-      });
-      this.logger.log(
-        `[NOTIFICATION] Filtered to ${usersToNotify.length} users with newSurveys enabled`,
-      );
-      if (usersToNotify.length === 0) {
-        this.logger.warn(`[NOTIFICATION] No users to notify for survey ${specialPoll.id}`);
-        return;
-      }
-      const userIds = usersToNotify.map(({ id }) => id);
-      await this.notificationService.sendToUsers(userIds, {
-        title: 'Neue Umfrage verfügbar',
-        body: specialPoll.title,
-        data: {
-          type: 'NEW_SURVEY',
-          surveyId: specialPoll.id,
-          surveyTitle: specialPoll.title,
-        },
-      });
-      this.logger.log(
-        `[NOTIFICATION] Completed notification process for survey ${specialPoll.id}. Sent to ${usersToNotify.length} users.`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `[NOTIFICATION] Error sending new survey notification for survey ${specialPoll.id}: ${error.message}`,
-        error.stack,
-      );
-    }
+    await this.notificationService.broadcastToUsers('newSurveys', {
+      title: 'Neue Umfrage verfügbar',
+      body: specialPoll.title,
+      data: {
+        type: 'NEW_SURVEY',
+        surveyId: specialPoll.id,
+        surveyTitle: specialPoll.title,
+      },
+    });
   }
 }

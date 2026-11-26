@@ -14,7 +14,6 @@ import { KeywordsService } from '../../../keywords/keywords.service';
 import { EventsService } from '../../../events/events.service';
 import { DateTimeUtils } from '../../../utils/date-time.utils';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
-import { UsersService } from '../../../users/users.service';
 import { PassScanService } from '../../../pass-stats/application/services/pass-scan.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { removeUndefined } from '../../../firebase/firebase-mapper.util';
@@ -30,8 +29,6 @@ export class BusinessesService {
     private readonly keywordsService: KeywordsService,
     private readonly eventsService: EventsService,
     private readonly notificationService: NotificationService,
-    @Inject(forwardRef(() => UsersService))
-    private readonly usersService: UsersService,
     @Inject(forwardRef(() => PassScanService))
     private readonly passScanService: PassScanService,
   ) {}
@@ -375,100 +372,21 @@ export class BusinessesService {
   }
 
   private async sendNewBusinessNotification(business: Business): Promise<void> {
-    try {
-      this.logger.log(`[NOTIFICATION] Starting notification process for business ${business.id}`);
-      this.logger.debug(`[NOTIFICATION] Business name: ${business.name}`);
-      const allUsers = await this.usersService.getAllUserProfilesWithIds();
-      if (!allUsers || !Array.isArray(allUsers)) {
-        this.logger.warn(
-          `[NOTIFICATION] getAllUserProfilesWithIds returned invalid data: ${allUsers}`,
-        );
-        return;
-      }
-      this.logger.debug(`[NOTIFICATION] Found ${allUsers.length} total users`);
-      const usersToNotify = allUsers.filter(({ id, profile }) => {
-        const notificationPreferences = profile.notificationPreferences;
-        const newBusinessesEnabled =
-          notificationPreferences?.newBusinesses !== undefined
-            ? notificationPreferences.newBusinesses
-            : false;
-        if (!newBusinessesEnabled) {
-          this.logger.debug(`[NOTIFICATION] User ${id} has newBusinesses disabled`);
-        }
-        return newBusinessesEnabled;
-      });
-      this.logger.log(
-        `[NOTIFICATION] Filtered to ${usersToNotify.length} users with newBusinesses enabled`,
-      );
-      if (usersToNotify.length === 0) {
-        this.logger.warn(`[NOTIFICATION] No users to notify for business ${business.id}`);
-        return;
-      }
-      const userIds = usersToNotify.map(({ id }) => id);
-      await this.notificationService.sendToUsers(userIds, {
-        title: 'Neuer Partner verfügbar',
-        body: `${business.name} ist jetzt verfügbar`,
-        data: {
-          type: 'NEW_BUSINESS',
-          businessId: business.id,
-          businessName: business.name,
-        },
-      });
-      this.logger.log(
-        `[NOTIFICATION] Completed notification process for business ${business.id}. Sent to ${usersToNotify.length} users.`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `[NOTIFICATION] Error sending new business notification for business ${business.id}: ${error.message}`,
-        error.stack,
-      );
-    }
+    await this.notificationService.broadcastToUsers('newBusinesses', {
+      title: 'Neuer Partner verfügbar',
+      body: `${business.name} ist jetzt verfügbar`,
+      data: {
+        type: 'NEW_BUSINESS',
+        businessId: business.id,
+        businessName: business.name,
+      },
+    });
   }
 
   private async sendBusinessActivatedNotification(business: Business): Promise<void> {
-    try {
-      this.logger.log(
-        `[BUSINESS_NOTIFICATION] Starting business activated notification process for business ${business.id}`,
-      );
-      this.logger.debug(`[BUSINESS_NOTIFICATION] Business name: ${business.name}`);
-      const allBusinessUsers = await this.usersService.getAllBusinessUsers();
-      if (!allBusinessUsers || !Array.isArray(allBusinessUsers)) {
-        this.logger.warn(
-          `[BUSINESS_NOTIFICATION] getAllBusinessUsers returned invalid data: ${allBusinessUsers}`,
-        );
-        return;
-      }
-      this.logger.debug(
-        `[BUSINESS_NOTIFICATION] Found ${allBusinessUsers.length} total business users`,
-      );
-      const businessUsersToNotify = allBusinessUsers.filter(user => {
-        const hasBusiness = user.businessIds && user.businessIds.includes(business.id);
-        if (!hasBusiness) {
-          return false;
-        }
-        const notificationPreferences = user.notificationPreferences;
-        const businessActivatedEnabled =
-          notificationPreferences?.businessActivated !== undefined
-            ? notificationPreferences.businessActivated
-            : false;
-        if (!businessActivatedEnabled) {
-          this.logger.debug(
-            `[BUSINESS_NOTIFICATION] Business user ${user.id} has businessActivated disabled`,
-          );
-        }
-        return businessActivatedEnabled;
-      });
-      this.logger.log(
-        `[BUSINESS_NOTIFICATION] Filtered to ${businessUsersToNotify.length} business users with businessActivated enabled`,
-      );
-      if (businessUsersToNotify.length === 0) {
-        this.logger.warn(
-          `[BUSINESS_NOTIFICATION] No business users to notify for business ${business.id}`,
-        );
-        return;
-      }
-      const userIds = businessUsersToNotify.map(user => user.id);
-      await this.notificationService.sendToUsers(userIds, {
+    await this.notificationService.broadcastToBusinessUsers(
+      'businessActivated',
+      {
         title: 'Dein Business ist jetzt aktiv',
         body: `${business.name} wurde freigeschaltet und ist jetzt sichtbar`,
         data: {
@@ -478,15 +396,8 @@ export class BusinessesService {
           previousStatus: 'PENDING',
           newStatus: 'ACTIVE',
         },
-      });
-      this.logger.log(
-        `[BUSINESS_NOTIFICATION] Completed business activated notification process for business ${business.id}. Sent to ${businessUsersToNotify.length} business users.`,
-      );
-    } catch (error: any) {
-      this.logger.error(
-        `[BUSINESS_NOTIFICATION] Error sending business activated notification for business ${business.id}: ${error.message}`,
-        error.stack,
-      );
-    }
+      },
+      user => Boolean(user.businessIds && user.businessIds.includes(business.id)),
+    );
   }
 }

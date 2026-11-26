@@ -28,7 +28,7 @@ describe('DirectChatsService', () => {
   let mockFirebaseService: { getFirestore: jest.Mock };
   let mockDirectMessagesService: { deleteAllMessagesByChatId: jest.Mock };
   let usersService: jest.Mocked<UsersService>;
-  let notificationService: jest.Mocked<Pick<NotificationService, 'sendToUser' | 'sendToUsers'>>;
+  let notificationService: jest.Mocked<Pick<NotificationService, 'notifyUser'>>;
 
   const mockUsersService = {
     update: jest.fn(),
@@ -37,8 +37,7 @@ describe('DirectChatsService', () => {
   };
 
   const mockNotificationService = {
-    sendToUser: jest.fn(),
-    sendToUsers: jest.fn(),
+    notifyUser: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockUserProfile = {
@@ -147,12 +146,9 @@ describe('DirectChatsService', () => {
   });
 
   describe('createChat', () => {
-    it('should create a new direct chat and send notification when preference is enabled', async () => {
+    it('should create a new direct chat and notify invited user via NotificationService', async () => {
       const senderProfile = { ...mockUserProfile, name: 'Sender User' };
-      const invitedProfile = {
-        ...mockUserProfile,
-        notificationPreferences: { directChatRequests: true },
-      };
+      const invitedProfile = { ...mockUserProfile };
       mockUsersService.getUserProfilesByIds.mockResolvedValue(
         new Map([
           ['user-1', senderProfile],
@@ -161,11 +157,9 @@ describe('DirectChatsService', () => {
       );
       mockUsersService.getUserProfile
         .mockResolvedValueOnce(senderProfile)
-        .mockResolvedValueOnce(invitedProfile)
         .mockResolvedValueOnce(invitedProfile);
       configureFindExistingChat(null);
       mockUsersService.update.mockResolvedValue(mockUserProfile);
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
 
       const result = await service.createChat('user-1', { invitedUserId: 'user-2' });
 
@@ -176,103 +170,25 @@ describe('DirectChatsService', () => {
       expect(result.invitedConfirmed).toBe(false);
       expect(result.status).toBe('pending');
       expect(mockDoc.set).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith('user-2', {
-        title: 'Neue Chat-Anfrage',
-        body: 'Sender User möchte mit dir chatten',
-        data: {
-          type: 'DIRECT_CHAT_REQUEST',
-          chatId: result.id,
-          senderId: 'user-1',
-          senderName: 'Sender User',
+      expect(mockNotificationService.notifyUser).toHaveBeenCalledWith(
+        'user-2',
+        'directChatRequests',
+        {
+          title: 'Neue Chat-Anfrage',
+          body: 'Sender User möchte mit dir chatten',
+          data: {
+            type: 'DIRECT_CHAT_REQUEST',
+            chatId: result.id,
+            senderId: 'user-1',
+            senderName: 'Sender User',
+          },
         },
-      });
-    });
-
-    it('should create a new direct chat but not send notification when preference is disabled', async () => {
-      const senderProfile = { ...mockUserProfile, name: 'Sender User' };
-      const invitedProfile = {
-        ...mockUserProfile,
-        notificationPreferences: { directChatRequests: false },
-      };
-      mockUsersService.getUserProfilesByIds.mockResolvedValue(
-        new Map([
-          ['user-1', senderProfile],
-          ['user-2', invitedProfile],
-        ]),
       );
-      mockUsersService.getUserProfile
-        .mockResolvedValueOnce(senderProfile)
-        .mockResolvedValueOnce(invitedProfile)
-        .mockResolvedValueOnce(invitedProfile);
-      configureFindExistingChat(null);
-      mockUsersService.update.mockResolvedValue(mockUserProfile);
-
-      const result = await service.createChat('user-1', { invitedUserId: 'user-2' });
-
-      expect(result).toBeDefined();
-      expect(mockDoc.set).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
-    });
-
-    it('should create a new direct chat but not send notification when preference is undefined (default: false)', async () => {
-      const senderProfile = { ...mockUserProfile, name: 'Sender User' };
-      const invitedProfile = {
-        ...mockUserProfile,
-        notificationPreferences: {},
-      };
-      mockUsersService.getUserProfilesByIds.mockResolvedValue(
-        new Map([
-          ['user-1', senderProfile],
-          ['user-2', invitedProfile],
-        ]),
-      );
-      mockUsersService.getUserProfile
-        .mockResolvedValueOnce(senderProfile)
-        .mockResolvedValueOnce(invitedProfile)
-        .mockResolvedValueOnce(invitedProfile);
-      configureFindExistingChat(null);
-      mockUsersService.update.mockResolvedValue(mockUserProfile);
-
-      const result = await service.createChat('user-1', { invitedUserId: 'user-2' });
-
-      expect(result).toBeDefined();
-      expect(mockDoc.set).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
-    });
-
-    it('should create a new direct chat even if notification sending fails', async () => {
-      const senderProfile = { ...mockUserProfile, name: 'Sender User' };
-      const invitedProfile = {
-        ...mockUserProfile,
-        notificationPreferences: { directChatRequests: true },
-      };
-      mockUsersService.getUserProfilesByIds.mockResolvedValue(
-        new Map([
-          ['user-1', senderProfile],
-          ['user-2', invitedProfile],
-        ]),
-      );
-      mockUsersService.getUserProfile
-        .mockResolvedValueOnce(senderProfile)
-        .mockResolvedValueOnce(invitedProfile)
-        .mockResolvedValueOnce(invitedProfile);
-      configureFindExistingChat(null);
-      mockUsersService.update.mockResolvedValue(mockUserProfile);
-      mockNotificationService.sendToUser.mockRejectedValue(new Error('Notification failed'));
-
-      const result = await service.createChat('user-1', { invitedUserId: 'user-2' });
-
-      expect(result).toBeDefined();
-      expect(mockDoc.set).toHaveBeenCalled();
-      expect(mockNotificationService.sendToUser).toHaveBeenCalled();
     });
 
     it('should use fallback name when sender name is not available', async () => {
       const senderProfile = { ...mockUserProfile, name: undefined };
-      const invitedProfile = {
-        ...mockUserProfile,
-        notificationPreferences: { directChatRequests: true },
-      };
+      const invitedProfile = { ...mockUserProfile };
       mockUsersService.getUserProfilesByIds.mockResolvedValue(
         new Map([
           ['user-1', senderProfile],
@@ -281,24 +197,26 @@ describe('DirectChatsService', () => {
       );
       mockUsersService.getUserProfile
         .mockResolvedValueOnce(senderProfile)
-        .mockResolvedValueOnce(invitedProfile)
         .mockResolvedValueOnce(invitedProfile);
       configureFindExistingChat(null);
       mockUsersService.update.mockResolvedValue(mockUserProfile);
-      mockNotificationService.sendToUser.mockResolvedValue(undefined);
 
       const result = await service.createChat('user-1', { invitedUserId: 'user-2' });
 
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith('user-2', {
-        title: 'Neue Chat-Anfrage',
-        body: 'Jemand möchte mit dir chatten',
-        data: {
-          type: 'DIRECT_CHAT_REQUEST',
-          chatId: result.id,
-          senderId: 'user-1',
-          senderName: 'Jemand',
+      expect(mockNotificationService.notifyUser).toHaveBeenCalledWith(
+        'user-2',
+        'directChatRequests',
+        {
+          title: 'Neue Chat-Anfrage',
+          body: 'Jemand möchte mit dir chatten',
+          data: {
+            type: 'DIRECT_CHAT_REQUEST',
+            chatId: result.id,
+            senderId: 'user-1',
+            senderName: 'Jemand',
+          },
         },
-      });
+      );
     });
 
     it('should throw BadRequestException when creating chat with yourself', async () => {

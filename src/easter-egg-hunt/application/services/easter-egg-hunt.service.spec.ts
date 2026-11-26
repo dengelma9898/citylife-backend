@@ -61,8 +61,7 @@ describe('EasterEggHuntService', () => {
       getUserProfile: jest.fn(),
     };
     mockNotificationService = {
-      sendToUser: jest.fn().mockResolvedValue(undefined),
-      sendToUsers: jest.fn().mockResolvedValue(undefined),
+      notifyUser: jest.fn().mockResolvedValue(undefined),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -232,43 +231,18 @@ describe('EasterEggHuntService', () => {
   });
 
   describe('sendWinnerNotification', () => {
-    it('should send notification when preference is enabled', async () => {
+    it('should notify winner via NotificationService', async () => {
       mockEasterEggService.findById.mockResolvedValue(mockEgg);
       mockEasterEggService.updateEntity.mockImplementation((id, egg) => Promise.resolve(egg));
-      mockUsersService.getUserProfile.mockResolvedValue({
-        email: 'test@test.com',
-        notificationPreferences: { easterEggHuntWinner: true },
-      });
       await service.addWinner('egg-1', 'user-1');
-      expect(mockNotificationService.sendToUser).toHaveBeenCalledWith(
+      expect(mockNotificationService.notifyUser).toHaveBeenCalledWith(
         'user-1',
+        'easterEggHuntWinner',
         expect.objectContaining({
           title: 'Du hast gewonnen!',
           data: expect.objectContaining({ type: 'EASTER_EGG_HUNT_WINNER' }),
         }),
       );
-    });
-
-    it('should not send notification when preference is disabled', async () => {
-      mockEasterEggService.findById.mockResolvedValue(mockEgg);
-      mockEasterEggService.updateEntity.mockImplementation((id, egg) => Promise.resolve(egg));
-      mockUsersService.getUserProfile.mockResolvedValue({
-        email: 'test@test.com',
-        notificationPreferences: { easterEggHuntWinner: false },
-      });
-      await service.addWinner('egg-1', 'user-1');
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
-    });
-
-    it('should not send notification when preference is undefined (default false)', async () => {
-      mockEasterEggService.findById.mockResolvedValue(mockEgg);
-      mockEasterEggService.updateEntity.mockImplementation((id, egg) => Promise.resolve(egg));
-      mockUsersService.getUserProfile.mockResolvedValue({
-        email: 'test@test.com',
-        notificationPreferences: {},
-      });
-      await service.addWinner('egg-1', 'user-1');
-      expect(mockNotificationService.sendToUser).not.toHaveBeenCalled();
     });
   });
 });
