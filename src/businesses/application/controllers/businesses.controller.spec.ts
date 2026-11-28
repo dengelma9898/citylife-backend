@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BusinessesController } from './businesses.controller';
 import { BusinessesService } from '../services/businesses.service';
-import { BusinessEventsSettingsService } from '../services/business-events-settings.service';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
 import { Business, BusinessAddress, BusinessContact } from '../../interfaces/business.interface';
-import { BusinessEventsSettings } from '../../interfaces/business-events-settings.interface';
 import { BusinessStatus } from '../../domain/enums/business-status.enum';
 import { ConfigService } from '@nestjs/config';
 import { FirebaseService } from '../../../firebase/firebase.service';
@@ -58,10 +58,9 @@ describe('BusinessesController', () => {
 
   const mockReq = (uid = 'business-user-1') => ({ user: { uid } });
 
-  const mockBusinessEventsSettingsService = {
-    getSettings: jest.fn(),
-    isFeatureEnabled: jest.fn(),
-    updateSettings: jest.fn(),
+  const mockFeatureFlagsService = {
+    getFlag: jest.fn(),
+    updateFlag: jest.fn(),
   };
 
   const mockBusinessContact: BusinessContact = {
@@ -108,8 +107,8 @@ describe('BusinessesController', () => {
           useValue: mockBusinessesService,
         },
         {
-          provide: BusinessEventsSettingsService,
-          useValue: mockBusinessEventsSettingsService,
+          provide: FeatureFlagsService,
+          useValue: mockFeatureFlagsService,
         },
         {
           provide: ConfigService,
@@ -486,43 +485,37 @@ describe('BusinessesController', () => {
   });
 
   describe('getBusinessEventsSettings', () => {
-    const mockSettings = ({
+    const mockSettings = {
       id: 'business_events_settings',
       isEnabled: true,
       updatedAt: new Date().toISOString(),
-    });
+    };
 
     it('should return current business events settings', async () => {
-      mockBusinessEventsSettingsService.getSettings.mockResolvedValue(mockSettings);
+      mockFeatureFlagsService.getFlag.mockResolvedValue(mockSettings);
 
       const result = await controller.getBusinessEventsSettings();
 
       expect(result).toBeDefined();
       expect(result.isEnabled).toBe(true);
-      expect(mockBusinessEventsSettingsService.getSettings).toHaveBeenCalled();
+      expect(mockFeatureFlagsService.getFlag).toHaveBeenCalledWith(FeatureFlag.BUSINESS_EVENTS);
     });
   });
 
   describe('updateBusinessEventsSettings', () => {
-    const mockSettings = ({
-      id: 'business_events_settings',
-      isEnabled: true,
-      updatedAt: new Date().toISOString(),
-    });
-
-    const updatedSettings = ({
+    const updatedSettings = {
       id: 'business_events_settings',
       isEnabled: false,
       updatedAt: new Date().toISOString(),
       updatedBy: 'user-1',
-    });
+    };
 
     const mockRequest = {
       user: { uid: 'user-1' },
     };
 
     it('should update business events settings', async () => {
-      mockBusinessEventsSettingsService.updateSettings.mockResolvedValue(updatedSettings);
+      mockFeatureFlagsService.updateFlag.mockResolvedValue(updatedSettings);
 
       const result = await controller.updateBusinessEventsSettings(mockRequest, {
         isEnabled: false,
@@ -531,21 +524,22 @@ describe('BusinessesController', () => {
       expect(result).toBeDefined();
       expect(result.isEnabled).toBe(false);
       expect(result.updatedBy).toBe('user-1');
-      expect(mockBusinessEventsSettingsService.updateSettings).toHaveBeenCalledWith(
+      expect(mockFeatureFlagsService.updateFlag).toHaveBeenCalledWith(
+        FeatureFlag.BUSINESS_EVENTS,
         false,
         'user-1',
       );
     });
 
     it('should update settings to enabled', async () => {
-      const enabledSettings = ({
+      const enabledSettings = {
         id: 'business_events_settings',
         isEnabled: true,
         updatedAt: new Date().toISOString(),
         updatedBy: 'user-1',
-      });
+      };
 
-      mockBusinessEventsSettingsService.updateSettings.mockResolvedValue(enabledSettings);
+      mockFeatureFlagsService.updateFlag.mockResolvedValue(enabledSettings);
 
       const result = await controller.updateBusinessEventsSettings(mockRequest, {
         isEnabled: true,
@@ -553,7 +547,8 @@ describe('BusinessesController', () => {
 
       expect(result).toBeDefined();
       expect(result.isEnabled).toBe(true);
-      expect(mockBusinessEventsSettingsService.updateSettings).toHaveBeenCalledWith(
+      expect(mockFeatureFlagsService.updateFlag).toHaveBeenCalledWith(
+        FeatureFlag.BUSINESS_EVENTS,
         true,
         'user-1',
       );

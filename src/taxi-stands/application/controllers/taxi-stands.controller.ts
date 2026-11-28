@@ -11,6 +11,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Header,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
 import { TaxiStandsFeatureService, FeatureStatus } from '../services/taxi-stands-feature.service';
@@ -21,7 +22,10 @@ import { SetTaxiStandsFeatureStatusDto } from '../../dto/set-feature-status.dto'
 import { TaxiStandResponseDto } from '../../dto/taxi-stand-response.dto';
 import { RolesGuard } from '../../../core/guards/roles.guard';
 import { Roles } from '../../../core/decorators/roles.decorator';
-import { TaxiStandsEnabledGuard } from '../guards/taxi-stands-enabled.guard';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
+import { RequireFeatureFlag } from '../../../feature-flags/decorators/require-feature-flag.decorator';
 import { TaxiStand } from '../../interfaces/taxi-stand.interface';
 
 @ApiTags('taxi-stands')
@@ -33,31 +37,50 @@ export class TaxiStandsController {
   constructor(
     private readonly taxiStandsFeatureService: TaxiStandsFeatureService,
     private readonly taxiStandService: TaxiStandService,
+    private readonly featureFlagsService: FeatureFlagsService,
   ) {}
 
   // --- Feature Status ---
 
+  /** @deprecated Use `GET /feature-flags/taxi-stands` instead. */
   @Get('feature-status')
-  @ApiOperation({ summary: 'Gibt den Status des Taxistandorte Features zurück' })
+  @Header('Deprecation', 'true')
+  @ApiOperation({ summary: 'Gibt den Status des Taxistandorte Features zurück', deprecated: true })
   @ApiResponse({ status: 200, description: 'Der Feature-Status' })
   async getFeatureStatus(): Promise<FeatureStatus> {
     this.logger.log('GET /taxi-stands/feature-status');
-    return this.taxiStandsFeatureService.getFeatureStatus();
+    const flag = await this.featureFlagsService.getFlag(FeatureFlag.TAXI_STANDS);
+    return {
+      isFeatureActive: flag.isEnabled,
+      ...(flag.startDate !== undefined && { startDate: flag.startDate }),
+    };
   }
 
+  /** @deprecated Use `PATCH /feature-flags/taxi-stands` instead. */
   @Put('feature-status')
+  @Header('Deprecation', 'true')
   @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Aktiviert oder deaktiviert das Taxistandorte Feature' })
+  @ApiOperation({ summary: 'Aktiviert oder deaktiviert das Taxistandorte Feature', deprecated: true })
   @ApiResponse({ status: 200, description: 'Feature-Status aktualisiert' })
   async setFeatureStatus(@Body() dto: SetTaxiStandsFeatureStatusDto): Promise<FeatureStatus> {
     this.logger.log(`PUT /taxi-stands/feature-status - active: ${dto.isFeatureActive}`);
-    return this.taxiStandsFeatureService.setFeatureStatus(dto.isFeatureActive, dto.startDate);
+    const flag = await this.featureFlagsService.updateFlag(
+      FeatureFlag.TAXI_STANDS,
+      dto.isFeatureActive,
+      undefined,
+      dto.startDate,
+    );
+    return {
+      isFeatureActive: flag.isEnabled,
+      ...(flag.startDate !== undefined && { startDate: flag.startDate }),
+    };
   }
 
   // --- Taxi Stands CRUD ---
 
   @Get()
-  @UseGuards(TaxiStandsEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.TAXI_STANDS)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Gibt alle Taxistandorte zurück' })
   @ApiResponse({
     status: 200,
@@ -71,7 +94,8 @@ export class TaxiStandsController {
   }
 
   @Get(':id')
-  @UseGuards(TaxiStandsEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.TAXI_STANDS)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Gibt einen einzelnen Taxistandort zurück' })
   @ApiParam({ name: 'id', description: 'Die ID des Taxistandorts' })
   @ApiResponse({ status: 200, description: 'Der Taxistandort', type: TaxiStandResponseDto })
@@ -130,7 +154,8 @@ export class TaxiStandsController {
   // --- Phone Click Tracking ---
 
   @Post(':id/phone-click')
-  @UseGuards(TaxiStandsEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.TAXI_STANDS)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Trackt einen Telefon-Klick auf einen Taxistandort' })
   @ApiParam({ name: 'id', description: 'Die ID des Taxistandorts' })
   @ApiResponse({

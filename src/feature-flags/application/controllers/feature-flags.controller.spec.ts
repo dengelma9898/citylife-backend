@@ -71,28 +71,32 @@ describe('FeatureFlagsController', () => {
     expect(result).toEqual(kidsSettings);
   });
 
-  it('update should pass flag, value and current user to the service', async () => {
-    mockFeatureFlagsService.updateFlag.mockResolvedValue({ ...kidsSettings, isEnabled: true });
+  it('update should pass flag, value, current user, and startDate to the service', async () => {
+    mockFeatureFlagsService.updateFlag.mockResolvedValue({
+      ...kidsSettings,
+      isEnabled: true,
+      startDate: '2026-04-01',
+    });
     const result = await controller.update(
       FeatureFlag.KIDS_SPOTS,
-      { isEnabled: true },
+      { isEnabled: true, startDate: '2026-04-01' },
       'admin-1',
     );
     expect(mockFeatureFlagsService.updateFlag).toHaveBeenCalledWith(
       FeatureFlag.KIDS_SPOTS,
       true,
       'admin-1',
+      '2026-04-01',
     );
     expect(result.isEnabled).toBe(true);
+    expect(result.startDate).toBe('2026-04-01');
   });
 });
 
 describe('ParseFeatureFlagPipe', () => {
   const pipe = new ParseFeatureFlagPipe();
 
-  it.each([FeatureFlag.COMMUNITY, FeatureFlag.KIDS_SPOTS, FeatureFlag.CHRISTMAS_MARKETS])(
-    'should accept %s',
-    flag => {
+  it.each(Object.values(FeatureFlag))('should accept %s', flag => {
     expect(pipe.transform(flag)).toBe(flag);
   });
 
@@ -102,16 +106,31 @@ describe('ParseFeatureFlagPipe', () => {
 });
 
 describe('UpdateFeatureFlagDto', () => {
-  it('should accept a boolean', async () => {
+  it('should accept a boolean and optional valid or null startDate', async () => {
     expect(await validate(plainToInstance(UpdateFeatureFlagDto, { isEnabled: true }))).toHaveLength(
       0,
     );
+    expect(
+      await validate(
+        plainToInstance(UpdateFeatureFlagDto, { isEnabled: true, startDate: '2026-04-01' }),
+      ),
+    ).toHaveLength(0);
+    expect(
+      await validate(plainToInstance(UpdateFeatureFlagDto, { isEnabled: true, startDate: null })),
+    ).toHaveLength(0);
   });
 
-  it('should reject missing or non-boolean values', async () => {
+  it('should reject missing or non-boolean values or invalid startDate', async () => {
     expect((await validate(plainToInstance(UpdateFeatureFlagDto, {}))).length).toBeGreaterThan(0);
     expect(
       (await validate(plainToInstance(UpdateFeatureFlagDto, { isEnabled: 'yes' }))).length,
+    ).toBeGreaterThan(0);
+    expect(
+      (
+        await validate(
+          plainToInstance(UpdateFeatureFlagDto, { isEnabled: true, startDate: '01-04-2026' }),
+        )
+      ).length,
     ).toBeGreaterThan(0);
   });
 });

@@ -10,14 +10,17 @@ import {
   Request,
   HttpCode,
   HttpStatus,
+  Header,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { AuthGuard } from '../../../core/guards/auth.guard';
 import { RolesGuard } from '../../../core/guards/roles.guard';
 import { Roles } from '../../../core/decorators/roles.decorator';
 import { DirectChatsService } from '../services/direct-chats.service';
-import { DirectChatSettingsService } from '../services/direct-chat-settings.service';
-import { DirectChatEnabledGuard } from '../guards/direct-chat-enabled.guard';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
+import { RequireFeatureFlag } from '../../../feature-flags/decorators/require-feature-flag.decorator';
 import { CreateDirectChatDto } from '../dtos/create-direct-chat.dto';
 import { UpdateDirectChatSettingsDto } from '../dtos/update-direct-chat-settings.dto';
 
@@ -28,29 +31,34 @@ import { UpdateDirectChatSettingsDto } from '../dtos/update-direct-chat-settings
 export class DirectChatsController {
   constructor(
     private readonly directChatsService: DirectChatsService,
-    private readonly directChatSettingsService: DirectChatSettingsService,
+    private readonly featureFlagsService: FeatureFlagsService,
   ) {}
 
+  /** @deprecated Use `GET /feature-flags/direct-chat` instead. */
   @Get('settings')
-  @ApiOperation({ summary: 'Get direct chat feature settings' })
+  @Header('Deprecation', 'true')
+  @ApiOperation({ summary: 'Get direct chat feature settings', deprecated: true })
   @ApiResponse({ status: 200, description: 'Feature settings' })
   async getSettings() {
-    return this.directChatSettingsService.getSettings();
+    return this.featureFlagsService.getFlag(FeatureFlag.DIRECT_CHAT);
   }
 
+  /** @deprecated Use `PATCH /feature-flags/direct-chat` instead. */
   @Patch('settings')
+  @Header('Deprecation', 'true')
   @UseGuards(RolesGuard)
   @Roles('super_admin')
-  @ApiOperation({ summary: 'Update direct chat feature settings (Admin only)' })
+  @ApiOperation({ summary: 'Update direct chat feature settings (Admin only)', deprecated: true })
   @ApiResponse({ status: 200, description: 'Settings updated successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized - Admin access required' })
   async updateSettings(@Request() req: any, @Body() dto: UpdateDirectChatSettingsDto) {
     const updatedBy = req.user.uid;
-    return this.directChatSettingsService.updateSettings(dto.isEnabled, updatedBy);
+    return this.featureFlagsService.updateFlag(FeatureFlag.DIRECT_CHAT, dto.isEnabled, updatedBy);
   }
 
   @Post()
-  @UseGuards(DirectChatEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.DIRECT_CHAT)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Create a new direct chat request' })
   @ApiResponse({ status: 201, description: 'Chat request created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -63,7 +71,8 @@ export class DirectChatsController {
   }
 
   @Get()
-  @UseGuards(DirectChatEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.DIRECT_CHAT)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Get all direct chats for the current user' })
   @ApiResponse({ status: 200, description: 'List of direct chats' })
   @ApiResponse({ status: 503, description: 'Feature is disabled' })
@@ -73,7 +82,8 @@ export class DirectChatsController {
   }
 
   @Get('pending')
-  @UseGuards(DirectChatEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.DIRECT_CHAT)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Get pending chat requests for the current user' })
   @ApiResponse({ status: 200, description: 'List of pending chat requests' })
   @ApiResponse({ status: 503, description: 'Feature is disabled' })
@@ -83,7 +93,8 @@ export class DirectChatsController {
   }
 
   @Get(':id')
-  @UseGuards(DirectChatEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.DIRECT_CHAT)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Get a specific direct chat' })
   @ApiParam({ name: 'id', description: 'Chat ID' })
   @ApiResponse({ status: 200, description: 'Chat details' })
@@ -96,7 +107,8 @@ export class DirectChatsController {
   }
 
   @Patch(':id/confirm')
-  @UseGuards(DirectChatEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.DIRECT_CHAT)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Confirm/accept a chat request' })
   @ApiParam({ name: 'id', description: 'Chat ID' })
   @ApiResponse({ status: 200, description: 'Chat confirmed successfully' })
@@ -110,7 +122,8 @@ export class DirectChatsController {
   }
 
   @Delete(':id')
-  @UseGuards(DirectChatEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.DIRECT_CHAT)
+  @UseGuards(FeatureFlagGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete/decline a chat' })
   @ApiParam({ name: 'id', description: 'Chat ID' })

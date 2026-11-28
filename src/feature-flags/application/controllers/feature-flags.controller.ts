@@ -50,6 +50,6 @@ export class FeatureFlagsController {
     @CurrentUser() userId: string,
   ): Promise<FeatureFlagSettings> {
     this.logger.log(`PATCH /feature-flags/${flag}`);
-    return this.featureFlagsService.updateFlag(flag, dto.isEnabled, userId);
+    return this.featureFlagsService.updateFlag(flag, dto.isEnabled, userId, dto.startDate);
   }
 }

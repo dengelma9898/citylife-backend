@@ -1,17 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DirectChatsController } from './direct-chats.controller';
 import { DirectChatsService } from '../services/direct-chats.service';
-import { DirectChatSettingsService } from '../services/direct-chat-settings.service';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
 import { DirectChat } from '../../interfaces/direct-chat.interface';
-import { DirectChatSettings } from '../../interfaces/direct-chat-settings.interface';
 import { AuthGuard } from '../../../core/guards/auth.guard';
-import { DirectChatEnabledGuard } from '../guards/direct-chat-enabled.guard';
 import { RolesGuard } from '../../../core/guards/roles.guard';
 
 describe('DirectChatsController', () => {
   let controller: DirectChatsController;
   let directChatsService: jest.Mocked<DirectChatsService>;
-  let directChatSettingsService: jest.Mocked<DirectChatSettingsService>;
 
   const mockDirectChatsService = {
     createChat: jest.fn(),
@@ -22,10 +21,10 @@ describe('DirectChatsController', () => {
     deleteChat: jest.fn(),
   };
 
-  const mockDirectChatSettingsService = {
-    getSettings: jest.fn(),
-    isFeatureEnabled: jest.fn(),
-    updateSettings: jest.fn(),
+  const mockFeatureFlagsService = {
+    getFlag: jest.fn(),
+    isFeatureActive: jest.fn(),
+    updateFlag: jest.fn(),
   };
 
   const mockChat = ({
@@ -58,14 +57,14 @@ describe('DirectChatsController', () => {
           useValue: mockDirectChatsService,
         },
         {
-          provide: DirectChatSettingsService,
-          useValue: mockDirectChatSettingsService,
+          provide: FeatureFlagsService,
+          useValue: mockFeatureFlagsService,
         },
       ],
     })
       .overrideGuard(AuthGuard)
       .useValue({ canActivate: () => true })
-      .overrideGuard(DirectChatEnabledGuard)
+      .overrideGuard(FeatureFlagGuard)
       .useValue({ canActivate: () => true })
       .overrideGuard(RolesGuard)
       .useValue({ canActivate: () => true })
@@ -73,7 +72,6 @@ describe('DirectChatsController', () => {
 
     controller = module.get<DirectChatsController>(DirectChatsController);
     directChatsService = module.get(DirectChatsService);
-    directChatSettingsService = module.get(DirectChatSettingsService);
   });
 
   afterEach(() => {
@@ -82,29 +80,33 @@ describe('DirectChatsController', () => {
 
   describe('getSettings', () => {
     it('should return current settings', async () => {
-      mockDirectChatSettingsService.getSettings.mockResolvedValue(mockSettings);
+      mockFeatureFlagsService.getFlag.mockResolvedValue(mockSettings);
 
       const result = await controller.getSettings();
 
       expect(result).toBeDefined();
       expect(result.isEnabled).toBe(true);
-      expect(mockDirectChatSettingsService.getSettings).toHaveBeenCalled();
+      expect(mockFeatureFlagsService.getFlag).toHaveBeenCalledWith(FeatureFlag.DIRECT_CHAT);
     });
   });
 
   describe('updateSettings', () => {
     it('should update settings', async () => {
-      const updatedSettings = ({
+      const updatedSettings = {
         ...mockSettings,
         isEnabled: false,
         updatedBy: 'user-1',
-      });
-      mockDirectChatSettingsService.updateSettings.mockResolvedValue(updatedSettings);
+      };
+      mockFeatureFlagsService.updateFlag.mockResolvedValue(updatedSettings);
 
       const result = await controller.updateSettings(mockRequest, { isEnabled: false });
 
       expect(result.isEnabled).toBe(false);
-      expect(mockDirectChatSettingsService.updateSettings).toHaveBeenCalledWith(false, 'user-1');
+      expect(mockFeatureFlagsService.updateFlag).toHaveBeenCalledWith(
+        FeatureFlag.DIRECT_CHAT,
+        false,
+        'user-1',
+      );
     });
   });
 

@@ -39,3 +39,7 @@ _Avoid_: Ausstattungsfilter, freies Schlagwort
 **Location Type (Indoor / Outdoor)**:
 Physische Beschaffenheit eines Kids Spot mit genau einem der Werte Indoor, Outdoor oder Both (beides, z. B. Tiergarten mit Tropenhaus).
 _Avoid_: Venue Type
+
+**Feature Flag**:
+Ein schaltbares Produkt-Feature, über das Clients steuern, welche Funktionen sichtbar sind, und das bei Bedarf zusätzlich serverseitig durchgesetzt oder ab einem Startdatum freigeschaltet wird.
+_Avoid_: Feature Status, Feature Settings, Feature Gate

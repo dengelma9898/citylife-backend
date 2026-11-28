@@ -3,7 +3,7 @@ import { DirectMessagesController } from './direct-messages.controller';
 import { DirectMessagesService } from '../services/direct-messages.service';
 import { DirectMessage } from '../../interfaces/direct-message.interface';
 import { AuthGuard } from '../../../core/guards/auth.guard';
-import { DirectChatEnabledGuard } from '../guards/direct-chat-enabled.guard';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
 
 describe('DirectMessagesController', () => {
   let controller: DirectMessagesController;
@@ -44,7 +44,7 @@ describe('DirectMessagesController', () => {
     })
       .overrideGuard(AuthGuard)
       .useValue({ canActivate: () => true })
-      .overrideGuard(DirectChatEnabledGuard)
+      .overrideGuard(FeatureFlagGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

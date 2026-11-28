@@ -15,6 +15,7 @@ import {
   UseGuards,
   Request,
   UnauthorizedException,
+  Header,
 } from '@nestjs/common';
 import { BusinessesService } from '../services/businesses.service';
 import { Business } from '../../interfaces/business.interface';
@@ -32,7 +33,8 @@ import { OpeningHoursMapper } from '../mappers/opening-hours.mapper';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { RolesGuard } from '../../../core/guards/roles.guard';
 import { Roles } from '../../../core/decorators/roles.decorator';
-import { BusinessEventsSettingsService } from '../services/business-events-settings.service';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
 import { UpdateBusinessEventsSettingsDto } from '../dtos/update-business-events-settings.dto';
 
 @ApiTags('businesses')
@@ -45,7 +47,7 @@ export class BusinessesController {
     private readonly businessesService: BusinessesService,
     private readonly firebaseStorageService: FirebaseStorageService,
     private readonly usersService: UsersService,
-    private readonly businessEventsSettingsService: BusinessEventsSettingsService,
+    private readonly featureFlagsService: FeatureFlagsService,
   ) {}
 
   private async verifyBusinessAccessOrSuperAdmin(
@@ -435,18 +437,25 @@ export class BusinessesController {
     return { count: pendingBusinesses.length };
   }
 
+  /** @deprecated Use `GET /feature-flags/business-events` instead. */
   @Get('events/settings')
-  @ApiOperation({ summary: 'Get business events feature settings' })
+  @Header('Deprecation', 'true')
+  @ApiOperation({ summary: 'Get business events feature settings', deprecated: true })
   @ApiResponse({ status: 200, description: 'Feature settings' })
   async getBusinessEventsSettings() {
     this.logger.log('GET /businesses/events/settings');
-    return this.businessEventsSettingsService.getSettings();
+    return this.featureFlagsService.getFlag(FeatureFlag.BUSINESS_EVENTS);
   }
 
+  /** @deprecated Use `PATCH /feature-flags/business-events` instead. */
   @Patch('events/settings')
+  @Header('Deprecation', 'true')
   @UseGuards(RolesGuard)
   @Roles('super_admin')
-  @ApiOperation({ summary: 'Update business events feature settings (Admin only)' })
+  @ApiOperation({
+    summary: 'Update business events feature settings (Admin only)',
+    deprecated: true,
+  })
   @ApiResponse({ status: 200, description: 'Settings updated successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized - Admin access required' })
   async updateBusinessEventsSettings(
@@ -455,6 +464,10 @@ export class BusinessesController {
   ) {
     this.logger.log('PATCH /businesses/events/settings');
     const updatedBy = req.user.uid;
-    return this.businessEventsSettingsService.updateSettings(dto.isEnabled, updatedBy);
+    return this.featureFlagsService.updateFlag(
+      FeatureFlag.BUSINESS_EVENTS,
+      dto.isEnabled,
+      updatedBy,
+    );
   }
 }

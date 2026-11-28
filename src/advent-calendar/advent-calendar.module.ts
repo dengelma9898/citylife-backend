@@ -3,9 +3,10 @@ import { AdventCalendarController } from './application/controllers/advent-calen
 import { AdventCalendarService } from './application/services/advent-calendar.service';
 import { FirebaseModule } from '../firebase/firebase.module';
 import { UsersModule } from '../users/users.module';
+import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 
 @Module({
-  imports: [FirebaseModule, UsersModule],
+  imports: [FirebaseModule, UsersModule, FeatureFlagsModule],
   controllers: [AdventCalendarController],
   providers: [AdventCalendarService],
   exports: [AdventCalendarService],

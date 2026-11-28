@@ -4,11 +4,15 @@ import { TaxiStandsFeatureService } from '../services/taxi-stands-feature.servic
 import { TaxiStandService } from '../services/taxi-stand.service';
 import { TaxiStand } from '../../interfaces/taxi-stand.interface';
 import { UsersService } from '../../../users/users.service';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
 
 describe('TaxiStandsController', () => {
   let controller: TaxiStandsController;
   let mockTaxiStandsFeatureService: Record<string, jest.Mock>;
   let mockTaxiStandService: Record<string, jest.Mock>;
+  let mockFeatureFlagsService: Record<string, jest.Mock>;
 
   const mockTaxiStandProps = {
     id: 'stand-1',
@@ -26,10 +30,12 @@ describe('TaxiStandsController', () => {
 
   beforeEach(async () => {
     mockTaxiStandsFeatureService = {
-      getFeatureStatus: jest.fn(),
-      setFeatureStatus: jest.fn(),
-      isFeatureActive: jest.fn(),
       trackPhoneClick: jest.fn(),
+    };
+    mockFeatureFlagsService = {
+      getFlag: jest.fn(),
+      updateFlag: jest.fn(),
+      isFeatureActive: jest.fn(),
     };
     mockTaxiStandService = {
       getAll: jest.fn(),
@@ -43,27 +49,46 @@ describe('TaxiStandsController', () => {
       providers: [
         { provide: TaxiStandsFeatureService, useValue: mockTaxiStandsFeatureService },
         { provide: TaxiStandService, useValue: mockTaxiStandService },
+        { provide: FeatureFlagsService, useValue: mockFeatureFlagsService },
         { provide: UsersService, useValue: { getUserProfile: jest.fn() } },
       ],
-    }).compile();
+    })
+      .overrideGuard(FeatureFlagGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     controller = module.get<TaxiStandsController>(TaxiStandsController);
   });
 
   describe('getFeatureStatus', () => {
     it('should return feature status', async () => {
-      const status = { isFeatureActive: true, startDate: '2026-03-01' };
-      mockTaxiStandsFeatureService.getFeatureStatus.mockResolvedValue(status);
+      mockFeatureFlagsService.getFlag.mockResolvedValue({
+        id: 'feature-status',
+        isEnabled: true,
+        startDate: '2026-03-01',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
       const result = await controller.getFeatureStatus();
-      expect(result).toEqual(status);
+      expect(mockFeatureFlagsService.getFlag).toHaveBeenCalledWith(FeatureFlag.TAXI_STANDS);
+      expect(result).toEqual({ isFeatureActive: true, startDate: '2026-03-01' });
     });
   });
 
   describe('setFeatureStatus', () => {
     it('should set feature status', async () => {
-      const status = { isFeatureActive: true, startDate: '2026-03-01' };
-      mockTaxiStandsFeatureService.setFeatureStatus.mockResolvedValue(status);
+      mockFeatureFlagsService.updateFlag.mockResolvedValue({
+        id: 'feature-status',
+        isEnabled: true,
+        startDate: '2026-03-01',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
       const result = await controller.setFeatureStatus({ isFeatureActive: true, startDate: '2026-03-01' });
-      expect(result).toEqual(status);
+      expect(mockFeatureFlagsService.updateFlag).toHaveBeenCalledWith(
+        FeatureFlag.TAXI_STANDS,
+        true,
+        undefined,
+        '2026-03-01',
+      );
+      expect(result).toEqual({ isFeatureActive: true, startDate: '2026-03-01' });
     });
   });
 

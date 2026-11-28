@@ -14,6 +14,7 @@ import {
   HttpStatus,
   UseInterceptors,
   UploadedFile,
+  Header,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -33,7 +34,10 @@ import { Roles } from '../../../core/decorators/roles.decorator';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator';
 import { FileValidationPipe } from '../../../core/pipes/file-validation.pipe';
 import { FirebaseStorageService } from '../../../firebase/firebase-storage.service';
-import { EasterEggHuntEnabledGuard } from '../guards/easter-egg-hunt-enabled.guard';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
+import { RequireFeatureFlag } from '../../../feature-flags/decorators/require-feature-flag.decorator';
 import { EasterEgg } from '../../interfaces/easter-egg.interface';
 
 @ApiTags('easter-egg-hunt')
@@ -46,26 +50,50 @@ export class EasterEggHuntController {
     private readonly easterEggHuntService: EasterEggHuntService,
     private readonly easterEggService: EasterEggService,
     private readonly firebaseStorageService: FirebaseStorageService,
+    private readonly featureFlagsService: FeatureFlagsService,
   ) {}
 
   // --- Feature Status ---
 
+  /** @deprecated Use `GET /feature-flags/easter-egg-hunt` instead. */
   @Get('feature-status')
+  @Header('Deprecation', 'true')
   @Roles('user', 'admin', 'super_admin', 'business')
-  @ApiOperation({ summary: 'Gibt den Status des Easter Egg Hunt Features zurück' })
+  @ApiOperation({
+    summary: 'Gibt den Status des Easter Egg Hunt Features zurück',
+    deprecated: true,
+  })
   @ApiResponse({ status: 200, description: 'Der Feature-Status' })
   async getFeatureStatus(): Promise<FeatureStatus> {
     this.logger.log('GET /easter-egg-hunt/feature-status');
-    return this.easterEggHuntService.getFeatureStatus();
+    const flag = await this.featureFlagsService.getFlag(FeatureFlag.EASTER_EGG_HUNT);
+    return {
+      isFeatureActive: flag.isEnabled,
+      ...(flag.startDate !== undefined && { startDate: flag.startDate }),
+    };
   }
 
+  /** @deprecated Use `PATCH /feature-flags/easter-egg-hunt` instead. */
   @Put('feature-status')
+  @Header('Deprecation', 'true')
   @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Aktiviert oder deaktiviert das Easter Egg Hunt Feature' })
+  @ApiOperation({
+    summary: 'Aktiviert oder deaktiviert das Easter Egg Hunt Feature',
+    deprecated: true,
+  })
   @ApiResponse({ status: 200, description: 'Feature-Status aktualisiert' })
   async setFeatureStatus(@Body() dto: SetFeatureStatusDto): Promise<FeatureStatus> {
     this.logger.log(`PUT /easter-egg-hunt/feature-status - active: ${dto.isFeatureActive}`);
-    return this.easterEggHuntService.setFeatureStatus(dto.isFeatureActive, dto.startDate);
+    const flag = await this.featureFlagsService.updateFlag(
+      FeatureFlag.EASTER_EGG_HUNT,
+      dto.isFeatureActive,
+      undefined,
+      dto.startDate,
+    );
+    return {
+      isFeatureActive: flag.isEnabled,
+      ...(flag.startDate !== undefined && { startDate: flag.startDate }),
+    };
   }
 
   // --- Statistics (Admin) ---
@@ -83,7 +111,8 @@ export class EasterEggHuntController {
 
   @Get('eggs')
   @Roles('user', 'admin', 'super_admin', 'business')
-  @UseGuards(EasterEggHuntEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.EASTER_EGG_HUNT)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Gibt alle Ostereier zurück' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean, description: 'Nur aktive Eier' })
   @ApiResponse({ status: 200, description: 'Liste der Ostereier', type: [EasterEggResponseDto] })
@@ -101,7 +130,8 @@ export class EasterEggHuntController {
 
   @Get('eggs/:id')
   @Roles('user', 'admin', 'super_admin', 'business')
-  @UseGuards(EasterEggHuntEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.EASTER_EGG_HUNT)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Gibt ein einzelnes Osterei zurück' })
   @ApiParam({ name: 'id', description: 'Die ID des Ostereis' })
   @ApiResponse({ status: 200, description: 'Das Osterei', type: EasterEggResponseDto })
@@ -192,7 +222,8 @@ export class EasterEggHuntController {
 
   @Patch('eggs/:id/participate')
   @Roles('user', 'admin')
-  @UseGuards(EasterEggHuntEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.EASTER_EGG_HUNT)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Teilnahme an einem Osterei' })
   @ApiParam({ name: 'id', description: 'Die ID des Ostereis' })
   @ApiResponse({ status: 200, description: 'Teilnahme erfolgreich', type: EasterEggResponseDto })

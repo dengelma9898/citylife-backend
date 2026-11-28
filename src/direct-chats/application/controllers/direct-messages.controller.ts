@@ -13,7 +13,9 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { AuthGuard } from '../../../core/guards/auth.guard';
-import { DirectChatEnabledGuard } from '../guards/direct-chat-enabled.guard';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
+import { RequireFeatureFlag } from '../../../feature-flags/decorators/require-feature-flag.decorator';
 import { DirectMessagesService } from '../services/direct-messages.service';
 import { CreateDirectMessageDto } from '../dtos/create-direct-message.dto';
 import { UpdateDirectMessageDto } from '../dtos/update-direct-message.dto';
@@ -21,7 +23,8 @@ import { UpdateDirectMessageReactionDto } from '../dtos/update-message-reaction.
 
 @ApiTags('direct-chats')
 @ApiBearerAuth()
-@UseGuards(AuthGuard, DirectChatEnabledGuard)
+@RequireFeatureFlag(FeatureFlag.DIRECT_CHAT)
+@UseGuards(AuthGuard, FeatureFlagGuard)
 @Controller('direct-chats/:chatId/messages')
 export class DirectMessagesController {
   constructor(private readonly directMessagesService: DirectMessagesService) {}

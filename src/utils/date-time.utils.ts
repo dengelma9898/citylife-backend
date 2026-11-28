@@ -10,4 +10,11 @@ export class DateTimeUtils {
   public static getBerlinTime(): string {
     return DateTime.now().setZone(this.BERLIN_TIMEZONE).toISO() || '';
   }
+
+  /**
+   * Returns the current calendar date (`YYYY-MM-DD`) in `Europe/Berlin`.
+   */
+  public static getBerlinDate(): string {
+    return DateTime.now().setZone(this.BERLIN_TIMEZONE).toISODate() || '';
+  }
 }

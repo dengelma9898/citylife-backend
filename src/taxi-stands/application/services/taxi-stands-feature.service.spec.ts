@@ -3,12 +3,10 @@ import { NotFoundException } from '@nestjs/common';
 import { TaxiStandsFeatureService } from './taxi-stands-feature.service';
 import { TaxiStandService } from './taxi-stand.service';
 import { TaxiStand } from '../../interfaces/taxi-stand.interface';
-import { FirebaseService } from '../../../firebase/firebase.service';
 
 describe('TaxiStandsFeatureService', () => {
   let service: TaxiStandsFeatureService;
   let mockTaxiStandService: Record<string, jest.Mock>;
-  let mockFirebaseService: Record<string, jest.Mock>;
 
   const mockTaxiStandProps = {
     id: 'stand-1',
@@ -24,112 +22,18 @@ describe('TaxiStandsFeatureService', () => {
 
   const mockTaxiStand: TaxiStand = mockTaxiStandProps;
 
-  const mockFirestoreDoc = {
-    exists: true,
-    data: () => ({ isFeatureActive: true, startDate: '2026-03-01' }),
-  };
-
-  const mockDocRef = {
-    get: jest.fn().mockResolvedValue(mockFirestoreDoc),
-    set: jest.fn().mockResolvedValue(undefined),
-  };
-
-  const mockCollection = {
-    doc: jest.fn().mockReturnValue(mockDocRef),
-  };
-
   beforeEach(async () => {
     mockTaxiStandService = {
       findById: jest.fn(),
       updateEntity: jest.fn(),
     };
-    mockFirebaseService = {
-      getFirestore: jest.fn().mockReturnValue({
-        collection: jest.fn().mockReturnValue(mockCollection),
-      }),
-    };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TaxiStandsFeatureService,
         { provide: TaxiStandService, useValue: mockTaxiStandService },
-        { provide: FirebaseService, useValue: mockFirebaseService },
       ],
     }).compile();
     service = module.get<TaxiStandsFeatureService>(TaxiStandsFeatureService);
-  });
-
-  describe('getFeatureStatus', () => {
-    it('should return feature status', async () => {
-      const result = await service.getFeatureStatus();
-      expect(result.isFeatureActive).toBe(true);
-      expect(result.startDate).toBe('2026-03-01');
-    });
-
-    it('should return inactive when document does not exist', async () => {
-      mockDocRef.get.mockResolvedValueOnce({ exists: false });
-      const result = await service.getFeatureStatus();
-      expect(result.isFeatureActive).toBe(false);
-    });
-  });
-
-  describe('isFeatureActive', () => {
-    it('should return true when feature is active and no startDate', async () => {
-      mockDocRef.get.mockResolvedValueOnce({
-        exists: true,
-        data: () => ({ isFeatureActive: true }),
-      });
-      const result = await service.isFeatureActive();
-      expect(result).toBe(true);
-    });
-
-    it('should return false when feature is inactive', async () => {
-      mockDocRef.get.mockResolvedValueOnce({
-        exists: true,
-        data: () => ({ isFeatureActive: false }),
-      });
-      const result = await service.isFeatureActive();
-      expect(result).toBe(false);
-    });
-
-    it('should return true when startDate is in the past', async () => {
-      mockDocRef.get.mockResolvedValueOnce({
-        exists: true,
-        data: () => ({ isFeatureActive: true, startDate: '2020-01-01' }),
-      });
-      const result = await service.isFeatureActive();
-      expect(result).toBe(true);
-    });
-
-    it('should return false when startDate is in the future', async () => {
-      mockDocRef.get.mockResolvedValueOnce({
-        exists: true,
-        data: () => ({ isFeatureActive: true, startDate: '2099-01-01' }),
-      });
-      const result = await service.isFeatureActive();
-      expect(result).toBe(false);
-    });
-  });
-
-  describe('setFeatureStatus', () => {
-    it('should set feature status', async () => {
-      const result = await service.setFeatureStatus(true, '2026-03-01');
-      expect(result.isFeatureActive).toBe(true);
-      expect(result.startDate).toBe('2026-03-01');
-      expect(mockDocRef.set).toHaveBeenCalledWith(
-        expect.objectContaining({ isFeatureActive: true, startDate: '2026-03-01' }),
-        { merge: true },
-      );
-    });
-
-    it('should set feature status without startDate', async () => {
-      const result = await service.setFeatureStatus(false);
-      expect(result.isFeatureActive).toBe(false);
-      expect(result.startDate).toBeUndefined();
-      expect(mockDocRef.set).toHaveBeenCalledWith(
-        expect.objectContaining({ isFeatureActive: false }),
-        { merge: true },
-      );
-    });
   });
 
   describe('trackPhoneClick', () => {

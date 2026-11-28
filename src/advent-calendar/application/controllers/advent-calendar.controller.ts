@@ -14,6 +14,7 @@ import {
   UseInterceptors,
   UploadedFile,
   NotFoundException,
+  Header,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -28,6 +29,8 @@ import { Roles } from '../../../core/decorators/roles.decorator';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator';
 import { FileValidationPipe } from '../../../core/pipes/file-validation.pipe';
 import { FirebaseStorageService } from '../../../firebase/firebase-storage.service';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
 
 @ApiTags('advent-calendar')
 @Controller('advent-calendar')
@@ -38,19 +41,25 @@ export class AdventCalendarController {
   constructor(
     private readonly adventCalendarService: AdventCalendarService,
     private readonly firebaseStorageService: FirebaseStorageService,
+    private readonly featureFlagsService: FeatureFlagsService,
   ) {}
 
+  /** @deprecated Use `GET /feature-flags/advent-calendar` instead. */
   @Get('feature-status')
+  @Header('Deprecation', 'true')
   @Roles('user', 'admin', 'super_admin', 'business_user')
-  @ApiOperation({ summary: 'Gibt den Status des Adventskalender-Features zurück' })
+  @ApiOperation({
+    summary: 'Gibt den Status des Adventskalender-Features zurück',
+    deprecated: true,
+  })
   @ApiResponse({
     status: 200,
     description: 'Der Status des Adventskalender-Features',
   })
   public async getFeatureStatus(): Promise<{ isFeatureActive: boolean }> {
     this.logger.log('GET /advent-calendar/feature-status');
-    const isFeatureActive = await this.adventCalendarService.getFeatureActive();
-    return { isFeatureActive };
+    const flag = await this.featureFlagsService.getFlag(FeatureFlag.ADVENT_CALENDAR);
+    return { isFeatureActive: flag.isEnabled };
   }
 
   @Get()
@@ -208,9 +217,14 @@ export class AdventCalendarController {
     return updatedEntry;
   }
 
+  /** @deprecated Use `PATCH /feature-flags/advent-calendar` instead. */
   @Put('feature-status')
+  @Header('Deprecation', 'true')
   @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Aktiviert oder deaktiviert das Adventskalender-Feature' })
+  @ApiOperation({
+    summary: 'Aktiviert oder deaktiviert das Adventskalender-Feature',
+    deprecated: true,
+  })
   @ApiResponse({
     status: 200,
     description: 'Der Feature-Status wurde erfolgreich gesetzt',
@@ -221,6 +235,10 @@ export class AdventCalendarController {
     this.logger.log(
       `PUT /advent-calendar/feature-status - Setting feature active to: ${setFeatureActiveDto.isFeatureActive}`,
     );
-    return this.adventCalendarService.setFeatureActive(setFeatureActiveDto.isFeatureActive);
+    const flag = await this.featureFlagsService.updateFlag(
+      FeatureFlag.ADVENT_CALENDAR,
+      setFeatureActiveDto.isFeatureActive,
+    );
+    return { isFeatureActive: flag.isEnabled };
   }
 }

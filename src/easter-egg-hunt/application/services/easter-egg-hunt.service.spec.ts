@@ -75,32 +75,6 @@ describe('EasterEggHuntService', () => {
     service = module.get<EasterEggHuntService>(EasterEggHuntService);
   });
 
-  describe('getFeatureStatus', () => {
-    it('should return feature status', async () => {
-      const result = await service.getFeatureStatus();
-      expect(result.isFeatureActive).toBe(true);
-      expect(result.startDate).toBe('2026-03-28');
-    });
-
-    it('should return inactive when document does not exist', async () => {
-      mockDocRef.get.mockResolvedValueOnce({ exists: false });
-      const result = await service.getFeatureStatus();
-      expect(result.isFeatureActive).toBe(false);
-    });
-  });
-
-  describe('setFeatureStatus', () => {
-    it('should set feature status', async () => {
-      const result = await service.setFeatureStatus(true, '2026-03-28');
-      expect(result.isFeatureActive).toBe(true);
-      expect(result.startDate).toBe('2026-03-28');
-      expect(mockDocRef.set).toHaveBeenCalledWith(
-        expect.objectContaining({ isFeatureActive: true, startDate: '2026-03-28' }),
-        { merge: true },
-      );
-    });
-  });
-
   describe('participate', () => {
     it('should allow participation', async () => {
       mockUsersService.getUserProfile.mockResolvedValue({ email: 'test@test.com', userType: 'user' });

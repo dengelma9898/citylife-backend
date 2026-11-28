@@ -3,21 +3,15 @@ import { DirectChatsController } from './application/controllers/direct-chats.co
 import { DirectMessagesController } from './application/controllers/direct-messages.controller';
 import { DirectChatsService } from './application/services/direct-chats.service';
 import { DirectMessagesService } from './application/services/direct-messages.service';
-import { DirectChatSettingsService } from './application/services/direct-chat-settings.service';
-import { DirectChatEnabledGuard } from './application/guards/direct-chat-enabled.guard';
 import { FirebaseModule } from '../firebase/firebase.module';
 import { UsersModule } from '../users/users.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 
 @Module({
-  imports: [FirebaseModule, forwardRef(() => UsersModule), NotificationsModule],
+  imports: [FirebaseModule, forwardRef(() => UsersModule), NotificationsModule, FeatureFlagsModule],
   controllers: [DirectChatsController, DirectMessagesController],
-  providers: [
-    DirectChatsService,
-    DirectMessagesService,
-    DirectChatSettingsService,
-    DirectChatEnabledGuard,
-  ],
-  exports: [DirectChatsService, DirectMessagesService, DirectChatSettingsService],
+  providers: [DirectChatsService, DirectMessagesService],
+  exports: [DirectChatsService, DirectMessagesService],
 })
 export class DirectChatsModule {}

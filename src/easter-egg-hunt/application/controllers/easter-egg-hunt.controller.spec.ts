@@ -3,6 +3,9 @@ import { EasterEggHuntController } from './easter-egg-hunt.controller';
 import { EasterEggHuntService } from '../services/easter-egg-hunt.service';
 import { EasterEggService } from '../services/easter-egg.service';
 import { FirebaseStorageService } from '../../../firebase/firebase-storage.service';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
 import { EasterEgg } from '../../interfaces/easter-egg.interface';
 import { UsersService } from '../../../users/users.service';
 
@@ -11,6 +14,7 @@ describe('EasterEggHuntController', () => {
   let mockEasterEggHuntService: Record<string, jest.Mock>;
   let mockEasterEggService: Record<string, jest.Mock>;
   let mockFirebaseStorageService: Record<string, jest.Mock>;
+  let mockFeatureFlagsService: Record<string, jest.Mock>;
 
   const mockEggProps = {
     id: 'egg-1',
@@ -32,14 +36,16 @@ describe('EasterEggHuntController', () => {
 
   beforeEach(async () => {
     mockEasterEggHuntService = {
-      getFeatureStatus: jest.fn(),
-      setFeatureStatus: jest.fn(),
-      isFeatureActive: jest.fn(),
       participate: jest.fn(),
       addWinner: jest.fn(),
       drawWinners: jest.fn(),
       getParticipants: jest.fn(),
       getStatistics: jest.fn(),
+    };
+    mockFeatureFlagsService = {
+      getFlag: jest.fn(),
+      updateFlag: jest.fn(),
+      isFeatureActive: jest.fn(),
     };
     mockEasterEggService = {
       getAll: jest.fn(),
@@ -60,27 +66,46 @@ describe('EasterEggHuntController', () => {
         { provide: EasterEggHuntService, useValue: mockEasterEggHuntService },
         { provide: EasterEggService, useValue: mockEasterEggService },
         { provide: FirebaseStorageService, useValue: mockFirebaseStorageService },
+        { provide: FeatureFlagsService, useValue: mockFeatureFlagsService },
         { provide: UsersService, useValue: { getUserProfile: jest.fn() } },
       ],
-    }).compile();
+    })
+      .overrideGuard(FeatureFlagGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     controller = module.get<EasterEggHuntController>(EasterEggHuntController);
   });
 
   describe('getFeatureStatus', () => {
     it('should return feature status', async () => {
-      const status = { isFeatureActive: true, startDate: '2026-03-28' };
-      mockEasterEggHuntService.getFeatureStatus.mockResolvedValue(status);
+      mockFeatureFlagsService.getFlag.mockResolvedValue({
+        id: 'feature-status',
+        isEnabled: true,
+        startDate: '2026-03-28',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
       const result = await controller.getFeatureStatus();
-      expect(result).toEqual(status);
+      expect(mockFeatureFlagsService.getFlag).toHaveBeenCalledWith(FeatureFlag.EASTER_EGG_HUNT);
+      expect(result).toEqual({ isFeatureActive: true, startDate: '2026-03-28' });
     });
   });
 
   describe('setFeatureStatus', () => {
     it('should set feature status', async () => {
-      const status = { isFeatureActive: true, startDate: '2026-03-28' };
-      mockEasterEggHuntService.setFeatureStatus.mockResolvedValue(status);
+      mockFeatureFlagsService.updateFlag.mockResolvedValue({
+        id: 'feature-status',
+        isEnabled: true,
+        startDate: '2026-03-28',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
       const result = await controller.setFeatureStatus({ isFeatureActive: true, startDate: '2026-03-28' });
-      expect(result).toEqual(status);
+      expect(mockFeatureFlagsService.updateFlag).toHaveBeenCalledWith(
+        FeatureFlag.EASTER_EGG_HUNT,
+        true,
+        undefined,
+        '2026-03-28',
+      );
+      expect(result).toEqual({ isFeatureActive: true, startDate: '2026-03-28' });
     });
   });
 

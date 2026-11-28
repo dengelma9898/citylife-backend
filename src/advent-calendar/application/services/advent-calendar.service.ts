@@ -14,7 +14,6 @@ import { UpdateAdventCalendarEntryDto } from '../../dto/update-advent-calendar-e
 export class AdventCalendarService {
   private readonly logger = new Logger(AdventCalendarService.name);
   private readonly entriesCollection = 'adventCalendarEntries';
-  private readonly FEATURE_STATUS_DOC_ID = 'feature-status';
 
   constructor(private readonly firebaseService: FirebaseService) {}
 
@@ -185,31 +184,5 @@ export class AdventCalendarService {
     }
     const updatedEntry = addAdventCalendarWinner(entry, userId);
     return this.updateEntry(id, updatedEntry);
-  }
-
-  public async setFeatureActive(isFeatureActive: boolean): Promise<{ isFeatureActive: boolean }> {
-    this.logger.log(`Setting advent calendar feature status to: ${isFeatureActive}`);
-    const db = this.firebaseService.getFirestore();
-    const docRef = db.collection('adventCalendar').doc(this.FEATURE_STATUS_DOC_ID);
-    await docRef.set(
-      {
-        isFeatureActive,
-        updatedAt: new Date(),
-      },
-      { merge: true },
-    );
-    this.logger.log(`Advent calendar feature status successfully set to: ${isFeatureActive}`);
-    return { isFeatureActive };
-  }
-
-  public async getFeatureActive(): Promise<boolean> {
-    const db = this.firebaseService.getFirestore();
-    const docRef = db.collection('adventCalendar').doc(this.FEATURE_STATUS_DOC_ID);
-    const doc = await docRef.get();
-    if (!doc.exists) {
-      return false;
-    }
-    const data = doc.data();
-    return data?.isFeatureActive || false;
   }
 }

@@ -13,13 +13,16 @@ import {
   UploadedFiles,
   UploadedFile,
   BadRequestException,
+  Header,
 } from '@nestjs/common';
 import { FilesInterceptor, FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CuratedSpotsService } from '../services/curated-spots.service';
-import { CuratedSpotsUserRatingsSettingsService } from '../services/curated-spots-user-ratings-settings.service';
 import { CuratedSpotUserRatingsService } from '../services/curated-spot-user-ratings.service';
-import { CuratedSpotsUserRatingsEnabledGuard } from '../guards/curated-spots-user-ratings-enabled.guard';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
+import { RequireFeatureFlag } from '../../../feature-flags/decorators/require-feature-flag.decorator';
 import { CuratedSpot } from '../../interfaces/curated-spot.interface';
 import { CuratedSpotUserRatingView } from '../services/curated-spot-user-ratings.service';
 import { CreateCuratedSpotDto } from '../../dto/create-curated-spot.dto';
@@ -44,7 +47,7 @@ export class CuratedSpotsController {
   constructor(
     private readonly curatedSpotsService: CuratedSpotsService,
     private readonly firebaseStorageService: FirebaseStorageService,
-    private readonly curatedSpotsUserRatingsSettingsService: CuratedSpotsUserRatingsSettingsService,
+    private readonly featureFlagsService: FeatureFlagsService,
     private readonly curatedSpotUserRatingsService: CuratedSpotUserRatingsService,
   ) {}
 
@@ -89,22 +92,36 @@ export class CuratedSpotsController {
     );
   }
 
+  /** @deprecated Use `GET /feature-flags/curated-spots-user-ratings` instead. */
   @Get('settings/user-ratings')
-  @ApiOperation({ summary: 'Get curated spots user ratings feature settings' })
+  @Header('Deprecation', 'true')
+  @ApiOperation({
+    summary: 'Get curated spots user ratings feature settings',
+    deprecated: true,
+  })
   public async getUserRatingsSettings() {
     this.logger.log('GET /curated-spots/settings/user-ratings');
-    return this.curatedSpotsUserRatingsSettingsService.getSettings();
+    return this.featureFlagsService.getFlag(FeatureFlag.CURATED_SPOTS_USER_RATINGS);
   }
 
+  /** @deprecated Use `PATCH /feature-flags/curated-spots-user-ratings` instead. */
   @Patch('settings/user-ratings')
+  @Header('Deprecation', 'true')
   @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Update curated spots user ratings feature toggle (admin)' })
+  @ApiOperation({
+    summary: 'Update curated spots user ratings feature toggle (admin)',
+    deprecated: true,
+  })
   public async patchUserRatingsSettings(
     @Body() dto: UpdateCuratedSpotsUserRatingsSettingsDto,
     @CurrentUser() userId: string,
   ) {
     this.logger.log('PATCH /curated-spots/settings/user-ratings');
-    return this.curatedSpotsUserRatingsSettingsService.updateSettings(dto.isEnabled, userId);
+    return this.featureFlagsService.updateFlag(
+      FeatureFlag.CURATED_SPOTS_USER_RATINGS,
+      dto.isEnabled,
+      userId,
+    );
   }
 
   @Get()
@@ -183,7 +200,8 @@ export class CuratedSpotsController {
   }
 
   @Get(':id/my-user-rating')
-  @UseGuards(CuratedSpotsUserRatingsEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.CURATED_SPOTS_USER_RATINGS)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Get current user rating for this spot (feature toggle)' })
   public async getMyUserRating(
     @Param('id') spotId: string,
@@ -194,7 +212,8 @@ export class CuratedSpotsController {
   }
 
   @Post(':id/my-user-rating')
-  @UseGuards(CuratedSpotsUserRatingsEnabledGuard)
+  @RequireFeatureFlag(FeatureFlag.CURATED_SPOTS_USER_RATINGS)
+  @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Submit one-time user rating for this spot (feature toggle)' })
   public async postMyUserRating(
     @Param('id') spotId: string,

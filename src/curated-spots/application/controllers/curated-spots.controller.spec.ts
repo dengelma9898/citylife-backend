@@ -8,9 +8,9 @@ import { CuratedSpotStatus } from '../../domain/enums/curated-spot-status.enum';
 import { KidsLocationType } from '../../domain/enums/kids-location-type.enum';
 import { KidsAgeGroup } from '../../domain/enums/kids-age-group.enum';
 import { RolesGuard } from '../../../core/guards/roles.guard';
-import { CuratedSpotsUserRatingsSettingsService } from '../services/curated-spots-user-ratings-settings.service';
+import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
+import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
 import { CuratedSpotUserRatingsService } from '../services/curated-spot-user-ratings.service';
-import { CuratedSpotsUserRatingsEnabledGuard } from '../guards/curated-spots-user-ratings-enabled.guard';
 
 describe('CuratedSpotsController', () => {
   let controller: CuratedSpotsController;
@@ -60,10 +60,10 @@ describe('CuratedSpotsController', () => {
       uploadFile: jest.fn(),
       deleteFile: jest.fn(),
     };
-    const mockUserRatingsSettingsService = {
-      getSettings: jest.fn(),
-      isFeatureEnabled: jest.fn(),
-      updateSettings: jest.fn(),
+    const mockFeatureFlagsService = {
+      getFlag: jest.fn(),
+      isFeatureActive: jest.fn(),
+      updateFlag: jest.fn(),
     };
     const mockCuratedSpotUserRatingsService = {
       getMyRating: jest.fn(),
@@ -74,13 +74,13 @@ describe('CuratedSpotsController', () => {
       providers: [
         { provide: CuratedSpotsService, useValue: mockCuratedSpotsService },
         { provide: FirebaseStorageService, useValue: mockFirebaseStorageService },
-        { provide: CuratedSpotsUserRatingsSettingsService, useValue: mockUserRatingsSettingsService },
+        { provide: FeatureFlagsService, useValue: mockFeatureFlagsService },
         { provide: CuratedSpotUserRatingsService, useValue: mockCuratedSpotUserRatingsService },
       ],
     })
       .overrideGuard(RolesGuard)
       .useValue({ canActivate: () => true })
-      .overrideGuard(CuratedSpotsUserRatingsEnabledGuard)
+      .overrideGuard(FeatureFlagGuard)
       .useValue({ canActivate: () => true })
       .compile();
     controller = module.get<CuratedSpotsController>(CuratedSpotsController);
