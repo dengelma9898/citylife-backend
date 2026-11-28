@@ -15,6 +15,7 @@
 Die Anwendung verwendet verschiedene Umgebungsvariablen, die in der `.env` Datei konfiguriert werden müssen:
 
 ### Firebase Konfiguration
+
 ```
 FIREBASE_API_KEY=...
 FIREBASE_AUTH_DOMAIN=...
@@ -25,12 +26,14 @@ FIREBASE_APP_ID=...
 ```
 
 ### HERE Maps API Credentials
+
 ```
 HERE_APP_ID=...
 HERE_API_KEY=...
 ```
 
 ### Wallet Pass Zertifikate (base64 kodiert)
+
 ```
 WALLET_WWDR_CERT=...
 WALLET_SIGNER_CERT=...
@@ -38,6 +41,7 @@ WALLET_KEY_PASSPHRASE=...
 ```
 
 ### Umgebungskonfiguration
+
 ```
 NODE_ENV=development|test|production
 PORT=3000  # Test-Umgebung
@@ -59,6 +63,16 @@ npm run start:test
 
 # Produktionsumgebung
 npm run start:prod
+```
+
+## Testdaten: Kids-Spots (nur Dev `citylife-fe75a`)
+
+`scripts/seed-kids-spots-citylife.js` legt 22 Curated Spots mit Kids-Profil als Testdaten an (20 kids-sichtbar, 1× `PENDING`, 1× ohne Foto; Namen mit `TEST –`-Präfix, Marker `createdByUserId: kids-spots-test-seed`). Das Skript schreibt direkt nach Firestore (keine `NEW_KIDS_SPOT`-Pushs), bricht bei falschem Firebase-Projekt ab und ist idempotent:
+
+```bash
+npm run seed:kids-spots:citylife            # Dry-Run (Standard)
+npm run seed:kids-spots:citylife -- --write # Daten anlegen
+npm run seed:kids-spots:citylife -- --delete # Testdaten wieder entfernen
 ```
 
 ## Testdaten: Weihnachtsmärkte (nur Dev `citylife-fe75a`)
@@ -98,6 +112,7 @@ ENV_FILE=.env.prod PORT=3100 NODE_ENV=prd BASE_URL=/prd docker-compose up
 Das Image nutzt einen **Multi-Stage-Build**: Stage 1 kompiliert TypeScript (inkl. Dev-Dependencies), Stage 2 enthält nur `dist/`, Prod-`node_modules` und Runtime-Assets. Chromium/Puppeteer sind nicht mehr enthalten.
 
 #### Test-Umgebung
+
 ```bash
 docker buildx build --platform linux/amd64 \
   --build-arg NODE_ENV=dev \
@@ -108,6 +123,7 @@ docker buildx build --platform linux/amd64 \
 ```
 
 #### Produktionsumgebung
+
 ```bash
 docker buildx build --platform linux/amd64 \
   --build-arg NODE_ENV=prd \
@@ -128,26 +144,28 @@ Produktions-Hosting auf IONOS VPS (`nuernbergspots.de`). Inventar, Hardening-Sta
 ## Docker Deployment
 
 ### Test-Umgebung (nuernbergspots.de/dev)
+
 1. `ssh root@87.106.208.51`
 2. `docker stop nuernbergspots-test`
 3. `docker rm nuernbergspots-test`
 4. `docker pull dengelma/nuernbergspots-test`
 5. `docker run -d --name nuernbergspots-test -p 127.0.0.1:3000:3000 --restart unless-stopped \
-    -e PORT=3000 \
-    -e NODE_ENV=dev \
-    -e BASE_URL=/dev \
-    dengelma/nuernbergspots-test`
+ -e PORT=3000 \
+ -e NODE_ENV=dev \
+ -e BASE_URL=/dev \
+ dengelma/nuernbergspots-test`
 
 ### Produktionsumgebung (nuernbergspots.de/prd)
+
 1. `ssh root@87.106.208.51`
 2. `docker stop nuernbergspots`
 3. `docker rm nuernbergspots`
 4. `docker pull dengelma/nuernbergspots`
 5. `docker run -d --name nuernbergspots -p 127.0.0.1:3100:3100 --restart unless-stopped \
-    -e PORT=3100 \
-    -e NODE_ENV=prd \
-    -e BASE_URL=/prd \
-    dengelma/nuernbergspots`
+ -e PORT=3100 \
+ -e NODE_ENV=prd \
+ -e BASE_URL=/prd \
+ dengelma/nuernbergspots`
 
 ## Umgebungsvariablen in Docker
 

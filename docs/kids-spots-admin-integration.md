@@ -395,7 +395,23 @@ Vorhandene Testdateien anpassen und neue Fälle ergänzen. Die Reihenfolge in `n
 
 ---
 
-## 9. Nicht Teil dieser Integration
+## 9. Feature-Flags pflegen (Community / Kids-Spots)
+
+Das Backend hinterlegt zwei Produkt-Flags; blockieren oder ausblenden muss das Frontend (App und Admin-FE):
+
+| Flag | Default | Endpunkte |
+|---|---|---|
+| `community` | `true` | `GET /feature-flags`, `GET /feature-flags/community`, `PATCH /feature-flags/community` |
+| `kids-spots` | `false` | `GET /feature-flags`, `GET /feature-flags/kids-spots`, `PATCH /feature-flags/kids-spots` |
+
+Für das Admin-FE:
+
+- `src/lib/api.ts`: Endpunkte ergänzen (`featureFlags: '/feature-flags'`, `featureFlagByKey: (flag) => \`/feature-flags/${flag}\``).
+- Neuer kleiner Service (z. B. `src/services/featureFlagService.ts`): `getAll()` liefert `{ community, kidsSpots }` (je `{ id, isEnabled, updatedAt, updatedBy? }`), `patch(flag, isEnabled)` schaltet um (nur `admin`/`super_admin`).
+- In der Admin-UI (z. B. auf der bestehenden Einstellungsseite für kuratierte Spots) zwei Schalter anzeigen: „Community“ und „Kids-Spots“. Erfolgsmeldung nach dem PATCH aus der Response übernehmen; es gibt keine serverseitige Kopplung – für den Ersatz der Community durch Kids werden **beide** Schalter bewusst gesetzt (`community=false`, `kids-spots=true`).
+- Das Backend blockiert bei `kids-spots=false` nichts: `GET /curated-spots/kids` bleibt erreichbar. Die App entscheidet anhand der Flags, welcher Bereich angezeigt wird.
+
+## 10. Nicht Teil dieser Integration
 
 - Keine Änderung an `src/lib/api.ts` und keine neue Seite/Route im Admin-FE.
 - Keine Tags-Verwaltung und kein `GET /spot-keywords` für Ausstattung.
