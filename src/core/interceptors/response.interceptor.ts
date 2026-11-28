@@ -1,7 +1,7 @@
 import { Injectable, NestInterceptor, ExecutionContext, CallHandler } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { DateTimeUtils } from 'src/utils/date-time.utils';
+import { DateTimeUtils } from '../../utils/date-time.utils';
 
 interface Response<T> {
   data: T;
