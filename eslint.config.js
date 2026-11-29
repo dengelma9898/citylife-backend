@@ -68,6 +68,33 @@ module.exports = [
       '@typescript-eslint/no-require-imports': 'warn',
       'no-undef': 'warn',
       'max-lines-per-function': ['warn', { max: 20, skipBlankLines: true, skipComments: true }],
+      'no-restricted-syntax': [
+        'warn',
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(set|update)$/][callee.object.name=/^(transaction|tx)$/][arguments.1.type='ObjectExpression']",
+          message:
+            'Wrap Firestore transaction write payloads with toFirestoreData(...) or removeUndefined(...).',
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(set|update)$/][callee.object.type='CallExpression'][callee.object.callee.property.name='doc'][arguments.0.type='ObjectExpression']",
+          message:
+            'Wrap Firestore document write payloads with toFirestoreData(...) or removeUndefined(...).',
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='add'][callee.object.type='CallExpression'][callee.object.callee.property.name='collection'][arguments.0.type='ObjectExpression']",
+          message:
+            'Wrap Firestore collection.add payloads with toFirestoreData(...) or removeUndefined(...).',
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(set|update)$/][callee.object.name=/(Ref|Reference)$/][arguments.0.type='ObjectExpression']",
+          message:
+            'Wrap Firestore document write payloads with toFirestoreData(...) or removeUndefined(...).',
+        },
+      ],
     },
   },
 ];

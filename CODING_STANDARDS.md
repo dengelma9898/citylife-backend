@@ -5,7 +5,7 @@ Read during `/code-review`. Mechanical formatting, unused-vars, and return-type 
 ## Architecture & NestJS
 
 - **Module boundaries**: One module per domain; keep controllers thin (routing, DTOs, parameter extraction) and delegate transformations/business logic to services or mappers.
-- **No blank lines within functions**, **short single-purpose functions (< 20 lines)**, **complete words over abbreviations**, and **one export per file** (exception: metadata key + decorator pair like `roles.decorator.ts` / `require-feature-flag.decorator.ts`).
+- **No blank lines within functions**, **short single-purpose functions (< 20 lines)**, **complete words over abbreviations**, and **one primary export per file** for classes/services/controllers (co-located helper types/parsers in `*.interface.ts` and metadata key + decorator pairs in `*.decorator.ts` are fine).
 - **JSDoc** on public classes and methods.
 
 ## Auth & Security
