@@ -67,6 +67,7 @@ module.exports = [
       ],
       '@typescript-eslint/no-require-imports': 'warn',
       'no-undef': 'warn',
+      'max-lines-per-function': ['warn', { max: 20, skipBlankLines: true, skipComments: true }],
     },
   },
 ];

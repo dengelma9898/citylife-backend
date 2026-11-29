@@ -1,6 +1,6 @@
 STAGED_TS=$(git diff --cached --name-only --diff-filter=ACM -- '*.ts')
 if [ -n "$STAGED_TS" ]; then
-  npx eslint $STAGED_TS
+  npx eslint --no-warn-ignored $STAGED_TS
   npx prettier --check $STAGED_TS
 fi
 npx tsc --noEmit
