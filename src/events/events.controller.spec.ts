@@ -196,7 +196,7 @@ describe('EventsController', () => {
       };
       mockEventsService.exportEventsCsv.mockResolvedValue('Titel;Beschreibung\nTest Event;Desc');
       await controller.exportEvents({}, res as never);
-      expect(mockEventsService.exportEventsCsv).toHaveBeenCalledWith({}, true);
+      expect(mockEventsService.exportEventsCsv).toHaveBeenCalledWith({});
       expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/csv; charset=utf-8');
       expect(res.send).toHaveBeenCalledWith('Titel;Beschreibung\nTest Event;Desc');
     });

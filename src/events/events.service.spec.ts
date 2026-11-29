@@ -213,12 +213,12 @@ describe('EventsService', () => {
 
     it('should export filtered events as CSV', async () => {
       setupListFirestore();
-      const csv = await service.exportEventsCsv({ approval: 'active' }, true);
+      const csv = await service.exportEventsCsv({ approval: 'active' });
       expect(csv).toContain('Active Event');
       expect(csv).not.toContain('Pending Event');
     });
 
-    it('should use cache across list reads (queryEvents, getAll, getPendingEvents)', async () => {
+    it('should use cache across list reads (queryEvents, getAll, getPendingEvents, exportEventsCsv)', async () => {
       const collectionGet = setupListFirestore();
       await service.queryEvents({ page: 1, limit: 10 }, true);
       expect(mockCacheManager.set).toHaveBeenCalledWith(
@@ -229,8 +229,10 @@ describe('EventsService', () => {
       mockCacheManager.get.mockResolvedValue([activeEvent, pendingEvent]);
       const publicEvents = await service.getAll();
       const pendingEvents = await service.getPendingEvents();
+      const csv = await service.exportEventsCsv({ approval: 'active' });
       expect(publicEvents.map(event => event.id)).toEqual(['active-1']);
       expect(pendingEvents.map(event => event.id)).toEqual(['pending-1']);
+      expect(csv).toContain('Active Event');
       expect(collectionGet).toHaveBeenCalledTimes(1);
     });
 

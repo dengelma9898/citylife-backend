@@ -175,7 +175,7 @@ export class EventsController {
     @Res() res: Response,
   ): Promise<void> {
     this.logger.log(`GET /events/export ${JSON.stringify(query)}`);
-    const csv = await this.eventsService.exportEventsCsv(query, true);
+    const csv = await this.eventsService.exportEventsCsv(query);
     const filename = `events-export-${new Date().toISOString().slice(0, 10)}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

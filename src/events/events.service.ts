@@ -139,13 +139,15 @@ export class EventsService {
     };
   }
 
-  private filterScopedEvents(
-    allEvents: Event[],
+  private async loadScopedEvents(
     query: EventsCountQueryDto | EventsListQueryDto,
     isAdmin: boolean,
-  ): Event[] {
+  ): Promise<{ allEvents: Event[]; filteredEvents: Event[] }> {
+    this.assertModerationAccess(query.approval, isAdmin);
+    const allEvents = await this.loadAllEvents();
     const scopedEvents = filterEventsByApproval(allEvents, query.approval, isAdmin);
-    return filterEvents(scopedEvents, this.toFilterParams(query, isAdmin));
+    const filteredEvents = filterEvents(scopedEvents, this.toFilterParams(query, isAdmin));
+    return { allEvents, filteredEvents };
   }
 
   private buildFacets(events: Event[], isAdmin: boolean): EventsListResponse['facets'] {
@@ -165,32 +167,16 @@ export class EventsService {
     query: EventsListQueryDto,
     isAdmin: boolean,
   ): Promise<EventsListResponse> {
-    this.assertModerationAccess(query.approval, isAdmin);
-    const allEvents = await this.loadAllEvents();
-    const filteredEvents = this.filterScopedEvents(allEvents, query, isAdmin);
-    const sortedEvents = sortEvents(
-      filteredEvents,
-      query.sort ?? 'startDate',
-      query.order ?? 'desc',
-    );
+    const { allEvents, filteredEvents } = await this.loadScopedEvents(query, isAdmin);
+    const sorted = sortEvents(filteredEvents, query.sort ?? 'startDate', query.order ?? 'desc');
     const page = query.page ?? 1;
     const limit = query.limit ?? 50;
-    const paginated = paginateEvents(sortedEvents, page, limit);
-    const response: EventsListResponse = {
-      data: paginated.data,
-      meta: {
-        page,
-        limit,
-        total: paginated.total,
-        totalPages: paginated.totalPages,
-        hasNextPage: paginated.hasNextPage,
-        hasPreviousPage: paginated.hasPreviousPage,
-      },
+    const { data, ...paginationMeta } = paginateEvents(sorted, page, limit);
+    return {
+      data,
+      meta: { page, limit, ...paginationMeta },
+      ...(query.facets ? { facets: this.buildFacets(allEvents, isAdmin) } : {}),
     };
-    if (query.facets) {
-      response.facets = this.buildFacets(allEvents, isAdmin);
-    }
-    return response;
   }
 
   /**
@@ -200,19 +186,15 @@ export class EventsService {
     query: EventsCountQueryDto,
     isAdmin: boolean,
   ): Promise<EventsCountResponse> {
-    this.assertModerationAccess(query.approval, isAdmin);
-    const allEvents = await this.loadAllEvents();
-    const filteredEvents = this.filterScopedEvents(allEvents, query, isAdmin);
+    const { filteredEvents } = await this.loadScopedEvents(query, isAdmin);
     return { count: filteredEvents.length };
   }
 
   /**
-   * Exportiert gefilterte Events absteigend nach Startdatum als CSV.
+   * Exportiert gefilterte Events (Admin-Scope) absteigend nach Startdatum als CSV.
    */
-  public async exportEventsCsv(query: EventsCountQueryDto, isAdmin: boolean): Promise<string> {
-    this.assertModerationAccess(query.approval, isAdmin);
-    const allEvents = await this.loadAllEvents();
-    const filteredEvents = this.filterScopedEvents(allEvents, query, isAdmin);
+  public async exportEventsCsv(query: EventsCountQueryDto): Promise<string> {
+    const { filteredEvents } = await this.loadScopedEvents(query, true);
     const sortedEvents = sortEvents(filteredEvents, 'startDate', 'desc');
     return eventsToCsv(sortedEvents);
   }
