@@ -18,13 +18,12 @@ import {
 import { FilesInterceptor, FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CuratedSpotsService } from '../services/curated-spots.service';
-import { CuratedSpotUserRatingsService } from '../services/curated-spot-user-ratings.service';
 import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
 import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
 import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
 import { RequireFeatureFlag } from '../../../feature-flags/decorators/require-feature-flag.decorator';
 import { CuratedSpot } from '../../interfaces/curated-spot.interface';
-import { CuratedSpotUserRatingView } from '../services/curated-spot-user-ratings.service';
+import { CuratedSpotUserRatingView } from '../../interfaces/curated-spot-user-rating-view.interface';
 import { CreateCuratedSpotDto } from '../../dto/create-curated-spot.dto';
 import { UpdateCuratedSpotDto } from '../../dto/update-curated-spot.dto';
 import { KidsSpotsQueryDto } from '../../dto/kids-spots-query.dto';
@@ -48,7 +47,6 @@ export class CuratedSpotsController {
     private readonly curatedSpotsService: CuratedSpotsService,
     private readonly firebaseStorageService: FirebaseStorageService,
     private readonly featureFlagsService: FeatureFlagsService,
-    private readonly curatedSpotUserRatingsService: CuratedSpotUserRatingsService,
   ) {}
 
   @Get('admin')
@@ -208,7 +206,7 @@ export class CuratedSpotsController {
     @CurrentUser() userId: string,
   ): Promise<CuratedSpotUserRatingView | null> {
     this.logger.log(`GET /curated-spots/${spotId}/my-user-rating`);
-    return this.curatedSpotUserRatingsService.getMyRating(spotId, userId);
+    return this.curatedSpotsService.getMyUserRating(spotId, userId);
   }
 
   @Post(':id/my-user-rating')
@@ -221,7 +219,7 @@ export class CuratedSpotsController {
     @CurrentUser() userId: string,
   ): Promise<CuratedSpotUserRatingView> {
     this.logger.log(`POST /curated-spots/${spotId}/my-user-rating`);
-    return this.curatedSpotUserRatingsService.submitOnce(spotId, userId, dto.score);
+    return this.curatedSpotsService.submitUserRating(spotId, userId, dto.score);
   }
 
   @Get(':id')

@@ -10,7 +10,6 @@ import { KidsAgeGroup } from '../../domain/enums/kids-age-group.enum';
 import { RolesGuard } from '../../../core/guards/roles.guard';
 import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
 import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
-import { CuratedSpotUserRatingsService } from '../services/curated-spot-user-ratings.service';
 
 describe('CuratedSpotsController', () => {
   let controller: CuratedSpotsController;
@@ -55,6 +54,8 @@ describe('CuratedSpotsController', () => {
       softDelete: jest.fn(),
       appendImageUrls: jest.fn(),
       getByIdForApp: jest.fn(),
+      getMyUserRating: jest.fn(),
+      submitUserRating: jest.fn(),
     };
     mockFirebaseStorageService = {
       uploadFile: jest.fn(),
@@ -65,17 +66,12 @@ describe('CuratedSpotsController', () => {
       isFeatureActive: jest.fn(),
       updateFlag: jest.fn(),
     };
-    const mockCuratedSpotUserRatingsService = {
-      getMyRating: jest.fn(),
-      submitOnce: jest.fn(),
-    };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CuratedSpotsController],
       providers: [
         { provide: CuratedSpotsService, useValue: mockCuratedSpotsService },
         { provide: FirebaseStorageService, useValue: mockFirebaseStorageService },
         { provide: FeatureFlagsService, useValue: mockFeatureFlagsService },
-        { provide: CuratedSpotUserRatingsService, useValue: mockCuratedSpotUserRatingsService },
       ],
     })
       .overrideGuard(RolesGuard)
@@ -148,5 +144,21 @@ describe('CuratedSpotsController', () => {
     await controller.uploadVideo('spot-1', file);
     expect(mockFirebaseStorageService.uploadFile).toHaveBeenCalled();
     expect(mockCuratedSpotsService.update).toHaveBeenCalledWith('spot-1', { videoUrl: 'https://storage/video.mp4' });
+  });
+
+  it('getMyUserRating should delegate to CuratedSpotsService', async () => {
+    const view = { score: 5, ratedAt: '2026-01-01T00:00:00.000Z' };
+    mockCuratedSpotsService.getMyUserRating.mockResolvedValue(view);
+    const result = await controller.getMyUserRating('spot-1', 'user-1');
+    expect(mockCuratedSpotsService.getMyUserRating).toHaveBeenCalledWith('spot-1', 'user-1');
+    expect(result).toEqual(view);
+  });
+
+  it('postMyUserRating should delegate to CuratedSpotsService', async () => {
+    const view = { score: 4, ratedAt: '2026-01-01T00:00:00.000Z' };
+    mockCuratedSpotsService.submitUserRating.mockResolvedValue(view);
+    const result = await controller.postMyUserRating('spot-1', { score: 4 }, 'user-1');
+    expect(mockCuratedSpotsService.submitUserRating).toHaveBeenCalledWith('spot-1', 'user-1', 4);
+    expect(result).toEqual(view);
   });
 });

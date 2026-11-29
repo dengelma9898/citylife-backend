@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { CuratedSpotsService } from './curated-spots.service';
 import { SpotKeywordsService } from './spot-keywords.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
@@ -14,6 +14,7 @@ import { KidsEquipmentTag } from '../../domain/enums/kids-equipment-tag.enum';
 
 describe('CuratedSpotsService', () => {
   let service: CuratedSpotsService;
+  let mockFirebaseService: { getFirestore: jest.Mock };
   let mockCache: Record<string, jest.Mock>;
   let mockNotificationService: Record<string, jest.Mock>;
   let mockSpotKeywordsService: Record<string, jest.Mock>;
@@ -72,12 +73,13 @@ describe('CuratedSpotsService', () => {
       create: jest.fn(),
       resolveNewKeywordNamesToIds: jest.fn(),
     };
+    mockFirebaseService = { getFirestore: jest.fn() };
     mockCache = { get: jest.fn(), set: jest.fn(), del: jest.fn() };
     mockNotificationService = { broadcastToUsers: jest.fn().mockResolvedValue(undefined) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CuratedSpotsService,
-        { provide: FirebaseService, useValue: { getFirestore: jest.fn() } },
+        { provide: FirebaseService, useValue: mockFirebaseService },
         { provide: SpotKeywordsService, useValue: mockSpotKeywordsService },
         { provide: CACHE_MANAGER, useValue: mockCache },
         { provide: NotificationService, useValue: mockNotificationService },
@@ -710,6 +712,149 @@ describe('CuratedSpotsService', () => {
         });
         expect(mockNotificationService.broadcastToUsers).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('user ratings', () => {
+    const setupUserRatingLookupMock = (snapshot: {
+      exists: boolean;
+      data?: () => Record<string, unknown>;
+    }) => {
+      mockFirebaseService.getFirestore.mockReturnValue({
+        collection: () => ({
+          doc: () => ({
+            collection: () => ({
+              doc: () => ({
+                get: jest.fn().mockResolvedValue(snapshot),
+              }),
+            }),
+          }),
+        }),
+      });
+    };
+
+    const setupTransactionMock = (
+      spotSnapshot: { exists: boolean; data?: () => Record<string, unknown> },
+      ratingSnapshot: { exists: boolean },
+    ) => {
+      const transaction = { get: jest.fn(), set: jest.fn(), update: jest.fn() };
+      transaction.get.mockResolvedValueOnce(spotSnapshot).mockResolvedValueOnce(ratingSnapshot);
+      mockFirebaseService.getFirestore.mockReturnValue({
+        collection: () => ({
+          doc: () => ({
+            collection: () => ({ doc: () => ({}) }),
+          }),
+        }),
+        runTransaction: async (fn: (activeTransaction: typeof transaction) => Promise<void>) => {
+          await fn(transaction);
+        },
+      });
+      return transaction;
+    };
+
+    it('getMyUserRating returns null when missing', async () => {
+      setupUserRatingLookupMock({ exists: false });
+      await expect(service.getMyUserRating('spot-1', 'user-1')).resolves.toBeNull();
+    });
+
+    it('getMyUserRating returns score and ratedAt when present', async () => {
+      setupUserRatingLookupMock({
+        exists: true,
+        data: () => ({ score: 4, ratedAt: '2026-01-01T10:00:00.000Z' }),
+      });
+      await expect(service.getMyUserRating('spot-1', 'user-1')).resolves.toEqual({
+        score: 4,
+        ratedAt: '2026-01-01T10:00:00.000Z',
+      });
+    });
+
+    it('submitUserRating throws NotFound when spot missing', async () => {
+      setupTransactionMock({ exists: false }, { exists: false });
+      await expect(service.submitUserRating('spot-1', 'user-1', 5)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockCache.del).not.toHaveBeenCalled();
+    });
+
+    it('submitUserRating throws NotFound when spot is not active', async () => {
+      setupTransactionMock(
+        { exists: true, data: () => ({ status: CuratedSpotStatus.PENDING, isDeleted: false }) },
+        { exists: false },
+      );
+      await expect(service.submitUserRating('spot-1', 'user-1', 5)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockCache.del).not.toHaveBeenCalled();
+    });
+
+    it('submitUserRating throws NotFound when spot is soft-deleted', async () => {
+      setupTransactionMock(
+        { exists: true, data: () => ({ status: CuratedSpotStatus.ACTIVE, isDeleted: true }) },
+        { exists: false },
+      );
+      await expect(service.submitUserRating('spot-1', 'user-1', 5)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockCache.del).not.toHaveBeenCalled();
+    });
+
+    it('submitUserRating throws Conflict when user already rated', async () => {
+      setupTransactionMock(
+        {
+          exists: true,
+          data: () => ({
+            status: CuratedSpotStatus.ACTIVE,
+            isDeleted: false,
+            userRatingCount: 1,
+            userRatingAverage: 4,
+          }),
+        },
+        { exists: true },
+      );
+      await expect(service.submitUserRating('spot-1', 'user-1', 5)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockCache.del).not.toHaveBeenCalled();
+    });
+
+    it('submitUserRating writes rating, updates aggregate, and invalidates kids cache on first vote', async () => {
+      const transaction = setupTransactionMock(
+        { exists: true, data: () => ({ status: CuratedSpotStatus.ACTIVE, isDeleted: false }) },
+        { exists: false },
+      );
+      const result = await service.submitUserRating('spot-1', 'user-1', 5);
+      expect(result.score).toBe(5);
+      expect(result.ratedAt).toMatch(/^\d{4}-/);
+      expect(transaction.set).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ score: 5 }),
+      );
+      expect(transaction.update).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ userRatingCount: 1, userRatingAverage: 5 }),
+      );
+      expect(mockCache.del).toHaveBeenCalledWith('curated-spots:kids:all');
+    });
+
+    it('submitUserRating computes running average on subsequent votes', async () => {
+      const transaction = setupTransactionMock(
+        {
+          exists: true,
+          data: () => ({
+            status: CuratedSpotStatus.ACTIVE,
+            isDeleted: false,
+            userRatingCount: 2,
+            userRatingAverage: 4,
+          }),
+        },
+        { exists: false },
+      );
+      await service.submitUserRating('spot-1', 'user-2', 1);
+      expect(transaction.update).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ userRatingCount: 3, userRatingAverage: 3 }),
+      );
+      expect(mockCache.del).toHaveBeenCalledWith('curated-spots:kids:all');
     });
   });
 });

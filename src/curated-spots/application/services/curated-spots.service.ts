@@ -1,6 +1,14 @@
-import { Injectable, Logger, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+  Inject,
+} from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { randomUUID } from 'node:crypto';
+import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { toFirestoreData } from '../../../firebase/firebase-mapper.util';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
@@ -12,6 +20,7 @@ import {
   parseCuratedSpotAddress,
   parseKidsProfile,
 } from '../../interfaces/curated-spot.interface';
+import { CuratedSpotUserRatingView } from '../../interfaces/curated-spot-user-rating-view.interface';
 import { KidsSearchFilters } from '../../interfaces/kids-search-filters.interface';
 import { CuratedSpotStatus } from '../../domain/enums/curated-spot-status.enum';
 import { KidsAgeGroup } from '../../domain/enums/kids-age-group.enum';
@@ -26,6 +35,7 @@ import { normalizeHttpUrlSpaces } from '../../dto/normalize-http-url-spaces';
 export class CuratedSpotsService {
   private readonly logger = new Logger(CuratedSpotsService.name);
   private readonly collection = 'curatedSpots';
+  private readonly userRatingsSubcollection = 'userRatings';
   private readonly KIDS_CACHE_KEY = 'curated-spots:kids:all';
   private readonly KIDS_CACHE_TTL = 300000; // 5 Minuten (Default-TTL, Invalidierung bei Writes)
 
@@ -269,6 +279,85 @@ export class CuratedSpotsService {
       updatedAt: new Date().toISOString(),
     };
     return this.persistUpdate(id, existing, updated);
+  }
+
+  /**
+   * Returns the authenticated user's rating for a curated spot, or null if not yet rated.
+   * TODO: Decide whether to verify the curated spot exists, is active, and is not deleted instead of returning null.
+   */
+  public async getMyUserRating(
+    spotId: string,
+    userId: string,
+  ): Promise<CuratedSpotUserRatingView | null> {
+    const db = this.firebaseService.getFirestore();
+    const doc = await db
+      .collection(this.collection)
+      .doc(spotId)
+      .collection(this.userRatingsSubcollection)
+      .doc(userId)
+      .get();
+    if (!doc.exists) {
+      return null;
+    }
+    const raw = doc.data() as Record<string, unknown>;
+    return {
+      score: Number(raw.score),
+      ratedAt: String(raw.ratedAt ?? ''),
+    };
+  }
+
+  /**
+   * Persists a one-time user rating for an active curated spot, updates its aggregate rating fields,
+   * and invalidates the kids cache.
+   * TODO: Revisit one-time immutability (allow updating or retracting an existing user rating).
+   */
+  public async submitUserRating(
+    spotId: string,
+    userId: string,
+    score: number,
+  ): Promise<CuratedSpotUserRatingView> {
+    const rating: CuratedSpotUserRatingView = { score, ratedAt: new Date().toISOString() };
+    const db = this.firebaseService.getFirestore();
+    const spotReference = db.collection(this.collection).doc(spotId);
+    const userRatingReference = spotReference.collection(this.userRatingsSubcollection).doc(userId);
+    await db.runTransaction(transaction =>
+      this.applyUserRatingInTransaction(transaction, spotReference, userRatingReference, rating),
+    );
+    await this.invalidateKidsCache();
+    return rating;
+  }
+
+  private async applyUserRatingInTransaction(
+    transaction: Transaction,
+    spotReference: DocumentReference,
+    userRatingReference: DocumentReference,
+    rating: CuratedSpotUserRatingView,
+  ): Promise<void> {
+    const spotSnapshot = await transaction.get(spotReference);
+    const ratingSnapshot = await transaction.get(userRatingReference);
+    const spotData = spotSnapshot.exists ? (spotSnapshot.data() as Record<string, unknown>) : null;
+    if (!spotData || spotData.isDeleted === true || spotData.status !== CuratedSpotStatus.ACTIVE) {
+      throw new NotFoundException('Curated spot not found');
+    }
+    if (ratingSnapshot.exists) {
+      throw new ConflictException('User rating already submitted for this spot');
+    }
+    const aggregate = this.computeUpdatedUserRatingAggregate(spotData, rating.score);
+    transaction.set(userRatingReference, toFirestoreData(rating));
+    transaction.update(spotReference, toFirestoreData({ ...aggregate, updatedAt: rating.ratedAt }));
+  }
+
+  private computeUpdatedUserRatingAggregate(
+    spotData: Record<string, unknown>,
+    score: number,
+  ): { userRatingAverage: number; userRatingCount: number } {
+    const countRaw = spotData.userRatingCount;
+    const count = typeof countRaw === 'number' ? countRaw : Number(countRaw) || 0;
+    const average = this.readOptionalAverage(spotData.userRatingAverage);
+    const userRatingCount = count + 1;
+    const userRatingAverage =
+      count === 0 || average === null ? score : (average * count + score) / userRatingCount;
+    return { userRatingAverage, userRatingCount };
   }
 
   private async listKidsVisible(): Promise<CuratedSpot[]> {

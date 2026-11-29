@@ -40,6 +40,14 @@ _Avoid_: Ausstattungsfilter, freies Schlagwort
 Physische Beschaffenheit eines Kids Spot mit genau einem der Werte Indoor, Outdoor oder Both (beides, z. B. Tiergarten mit Tropenhaus).
 _Avoid_: Venue Type
 
+**Redaktionsbewertung**:
+Eine von der Redaktion vergebene Bewertung eines Curated Spot auf der Skala von 1 bis 5, die jederzeit geändert oder entfernt werden kann.
+_Avoid_: Editorial Review, Admin-Review
+
+**Nutzerbewertung**:
+Eine einmalige Bewertung eines aktiven Curated Spot durch eine Nutzerin oder einen Nutzer auf der Skala von 1 bis 5, getrennt von Business-Reviews; auf dem Spot werden Durchschnitt und Anzahl aggregiert.
+_Avoid_: Review, Spot-Review, Bewertung (alleinstehend, da mehrdeutig mit Redaktionsbewertung)
+
 **Feature Flag**:
 Ein schaltbares Produkt-Feature, über das Clients steuern, welche Funktionen sichtbar sind, und das bei Bedarf zusätzlich serverseitig durchgesetzt oder ab einem Startdatum freigeschaltet wird.
 _Avoid_: Feature Status, Feature Settings, Feature Gate
