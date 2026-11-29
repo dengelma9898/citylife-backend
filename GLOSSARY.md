@@ -43,3 +43,11 @@ _Avoid_: Venue Type
 **Feature Flag**:
 Ein schaltbares Produkt-Feature, über das Clients steuern, welche Funktionen sichtbar sind, und das bei Bedarf zusätzlich serverseitig durchgesetzt oder ab einem Startdatum freigeschaltet wird.
 _Avoid_: Feature Status, Feature Settings, Feature Gate
+
+**Event**:
+Eine zeitlich begrenzte Veranstaltung in Nürnberg (mit konkreten Zeitfenstern oder Monatsangabe), im Gegensatz zum dauerhaften Curated Spot.
+_Avoid_: Veranstaltung (als Entitätsname), Termin, Spot
+
+**Event-Freigabe**:
+Der Moderationsstatus eines Events — entweder aktiv (öffentlich sichtbar, inkl. direkt von Admins angelegter Events und Altbeständen ohne expliziten Status) oder ausstehend (eingereicht und erst nach redaktioneller Freigabe sichtbar).
+_Avoid_: Event-Status (alleinstehend, da mehrdeutig mit dem zeitlichen Verlauf vergangen/laufend/zukünftig)

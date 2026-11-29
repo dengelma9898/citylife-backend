@@ -4,10 +4,14 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { getDefaultCacheTtlMs } from '../core/cache/cache.config';
 import { Event, DailyTimeSlot } from './interfaces/event.interface';
 import { CreateEventDto } from './dto/create-event.dto';
+import { EventsCountQueryDto, EventsListQueryDto } from './dto/events-list-query.dto';
+import { EventsCountResponse, EventsListResponse } from './dto/events-list-response.dto';
 import { FirebaseService } from '../firebase/firebase.service';
 import { DateTimeUtils } from '../utils/date-time.utils';
 import { NotificationService } from '../notifications/application/services/notification.service';
@@ -18,13 +22,23 @@ import {
   BulkUpdateEventCategoryResult,
 } from './dto/bulk-update-event-category-result.dto';
 import { removeUndefined } from '../firebase/firebase-mapper.util';
-import { EVENTS_LIST_CACHE_KEY } from './constants/events-list-cache.constants';
-import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import { buildMonthOptions } from './utils/event-list-date.util';
+import {
+  EventListFilterParams,
+  filterEvents,
+  filterEventsByApproval,
+  isPubliclyVisibleStatus,
+  requiresModerationAccess,
+} from './utils/event-list-filter.util';
+import { paginateEvents, sortEvents } from './utils/event-list-sort.util';
+import { eventsToCsv } from './utils/events-export.util';
 
 @Injectable()
 export class EventsService {
   private readonly logger = new Logger(EventsService.name);
   private readonly collection = 'events';
+  private readonly listCacheKey = 'events:list:all';
+  private readonly cacheTtl = getDefaultCacheTtlMs();
 
   constructor(
     private readonly firebaseService: FirebaseService,
@@ -32,13 +46,6 @@ export class EventsService {
     private readonly eventCategoriesService: EventCategoriesService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
-
-  /**
-   * Documents without `status` are treated as public (backwards compatibility).
-   */
-  private isPubliclyVisibleStatus(status?: EventStatus): boolean {
-    return status === undefined || status === EventStatus.ACTIVE;
-  }
 
   private convertDateRangeToDailyTimeSlots(
     startDate: string | undefined,
@@ -77,43 +84,147 @@ export class EventsService {
     return timeSlots;
   }
 
-  private mapFirestoreDocToEvent(doc: QueryDocumentSnapshot): Event {
-    const data = doc.data();
-    const { startDate, endDate, ...rest } = data;
+  private mapEventData(id: string, data: Record<string, unknown>): Event {
+    const { startDate, endDate, dailyTimeSlots: rawDailyTimeSlots, ...rest } = data;
     const dailyTimeSlots = this.convertDateRangeToDailyTimeSlots(
-      startDate,
-      endDate,
-      data.dailyTimeSlots,
+      startDate as string | undefined,
+      endDate as string | undefined,
+      rawDailyTimeSlots as DailyTimeSlot[],
     );
     return {
-      id: doc.id,
+      id,
       ...rest,
       dailyTimeSlots,
     } as Event;
   }
 
   private async invalidateListCache(): Promise<void> {
-    await this.cacheManager.del(EVENTS_LIST_CACHE_KEY);
+    await this.cacheManager.del(this.listCacheKey);
     this.logger.debug('Events list cache invalidated');
   }
 
-  public async getAllUnfiltered(): Promise<Event[]> {
-    try {
-      this.logger.debug('Getting all events without status filter');
-      const db = this.firebaseService.getFirestore();
-      const snapshot = await db.collection(this.collection).get();
-      return snapshot.docs.map(doc => this.mapFirestoreDocToEvent(doc));
-    } catch (error) {
-      this.logger.error(`Error getting all unfiltered events: ${error.message}`);
-      throw error;
+  private async loadAllEvents(): Promise<Event[]> {
+    const cached = await this.cacheManager.get<Event[]>(this.listCacheKey);
+    if (cached) {
+      this.logger.debug('Cache hit for events list');
+      return cached;
+    }
+    this.logger.debug('Cache miss for events list, fetching from DB');
+    const db = this.firebaseService.getFirestore();
+    const snapshot = await db.collection(this.collection).get();
+    const events = snapshot.docs.map(doc => this.mapEventData(doc.id, doc.data()));
+    await this.cacheManager.set(this.listCacheKey, events, this.cacheTtl);
+    return events;
+  }
+
+  private assertModerationAccess(approval: string | undefined, isAdmin: boolean): void {
+    if (!isAdmin && requiresModerationAccess(approval)) {
+      throw new ForbiddenException();
     }
   }
 
+  private toFilterParams(
+    query: EventsCountQueryDto | EventsListQueryDto,
+    isAdmin: boolean,
+  ): EventListFilterParams {
+    return {
+      q: query.q,
+      status: query.status ?? 'all',
+      approval: query.approval ?? (isAdmin ? 'all' : 'active'),
+      category: query.category ?? 'all',
+      date: query.date ?? 'all',
+      time: query.time ?? 'all',
+      week: query.week,
+      month: query.month,
+    };
+  }
+
+  private filterScopedEvents(
+    allEvents: Event[],
+    query: EventsCountQueryDto | EventsListQueryDto,
+    isAdmin: boolean,
+  ): Event[] {
+    const scopedEvents = filterEventsByApproval(allEvents, query.approval, isAdmin);
+    return filterEvents(scopedEvents, this.toFilterParams(query, isAdmin));
+  }
+
+  private buildFacets(events: Event[], isAdmin: boolean): EventsListResponse['facets'] {
+    const facets: EventsListResponse['facets'] = {
+      monthOptions: buildMonthOptions(events),
+    };
+    if (isAdmin) {
+      facets.pendingCount = events.filter(event => event.status === EventStatus.PENDING).length;
+    }
+    return facets;
+  }
+
+  /**
+   * Liefert eine paginierte, gefilterte und sortierte Event-Liste inklusive optionaler Facets.
+   */
+  public async queryEvents(
+    query: EventsListQueryDto,
+    isAdmin: boolean,
+  ): Promise<EventsListResponse> {
+    this.assertModerationAccess(query.approval, isAdmin);
+    const allEvents = await this.loadAllEvents();
+    const filteredEvents = this.filterScopedEvents(allEvents, query, isAdmin);
+    const sortedEvents = sortEvents(
+      filteredEvents,
+      query.sort ?? 'startDate',
+      query.order ?? 'desc',
+    );
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 50;
+    const paginated = paginateEvents(sortedEvents, page, limit);
+    const response: EventsListResponse = {
+      data: paginated.data,
+      meta: {
+        page,
+        limit,
+        total: paginated.total,
+        totalPages: paginated.totalPages,
+        hasNextPage: paginated.hasNextPage,
+        hasPreviousPage: paginated.hasPreviousPage,
+      },
+    };
+    if (query.facets) {
+      response.facets = this.buildFacets(allEvents, isAdmin);
+    }
+    return response;
+  }
+
+  /**
+   * Zählt Events anhand derselben Filter wie `queryEvents`.
+   */
+  public async countEvents(
+    query: EventsCountQueryDto,
+    isAdmin: boolean,
+  ): Promise<EventsCountResponse> {
+    this.assertModerationAccess(query.approval, isAdmin);
+    const allEvents = await this.loadAllEvents();
+    const filteredEvents = this.filterScopedEvents(allEvents, query, isAdmin);
+    return { count: filteredEvents.length };
+  }
+
+  /**
+   * Exportiert gefilterte Events absteigend nach Startdatum als CSV.
+   */
+  public async exportEventsCsv(query: EventsCountQueryDto, isAdmin: boolean): Promise<string> {
+    this.assertModerationAccess(query.approval, isAdmin);
+    const allEvents = await this.loadAllEvents();
+    const filteredEvents = this.filterScopedEvents(allEvents, query, isAdmin);
+    const sortedEvents = sortEvents(filteredEvents, 'startDate', 'desc');
+    return eventsToCsv(sortedEvents);
+  }
+
+  /**
+   * Liefert alle öffentlich sichtbaren Events.
+   */
   public async getAll(): Promise<Event[]> {
     try {
       this.logger.debug('Getting all events');
-      const events = await this.getAllUnfiltered();
-      return events.filter(event => this.isPubliclyVisibleStatus(event.status));
+      const events = await this.loadAllEvents();
+      return events.filter(event => isPubliclyVisibleStatus(event.status));
     } catch (error) {
       this.logger.error(`Error getting all events: ${error.message}`);
       throw error;
@@ -132,26 +243,11 @@ export class EventsService {
       this.logger.debug(`Getting event ${id}`);
       const db = this.firebaseService.getFirestore();
       const doc = await db.collection(this.collection).doc(id).get();
-
       if (!doc.exists) {
         return null;
       }
-
-      const data = doc.data();
-      const { startDate, endDate, ...rest } = data;
-
-      const dailyTimeSlots = this.convertDateRangeToDailyTimeSlots(
-        startDate,
-        endDate,
-        data.dailyTimeSlots,
-      );
-
-      const event = {
-        id: doc.id,
-        ...rest,
-        dailyTimeSlots,
-      } as Event;
-      if (!includePendingInResult && !this.isPubliclyVisibleStatus(event.status)) {
+      const event = this.mapEventData(doc.id, doc.data());
+      if (!includePendingInResult && !isPubliclyVisibleStatus(event.status)) {
         return null;
       }
       return event;
@@ -161,28 +257,14 @@ export class EventsService {
     }
   }
 
+  /**
+   * Liefert alle ausstehenden Events (Status PENDING).
+   */
   public async getPendingEvents(): Promise<Event[]> {
     try {
       this.logger.debug('Getting pending events');
-      const db = this.firebaseService.getFirestore();
-      const snapshot = await db
-        .collection(this.collection)
-        .where('status', '==', EventStatus.PENDING)
-        .get();
-      return snapshot.docs.map(doc => {
-        const data = doc.data();
-        const { startDate, endDate, ...rest } = data;
-        const dailyTimeSlots = this.convertDateRangeToDailyTimeSlots(
-          startDate,
-          endDate,
-          data.dailyTimeSlots,
-        );
-        return {
-          id: doc.id,
-          ...rest,
-          dailyTimeSlots,
-        } as Event;
-      });
+      const events = await this.loadAllEvents();
+      return events.filter(event => event.status === EventStatus.PENDING);
     } catch (error) {
       this.logger.error(`Error getting pending events: ${error.message}`);
       throw error;
@@ -279,44 +361,19 @@ export class EventsService {
       }
 
       const oldEventData = doc.data();
-      const { startDate, endDate, ...oldRest } = oldEventData;
-      const oldDailyTimeSlots = this.convertDateRangeToDailyTimeSlots(
-        startDate,
-        endDate,
-        oldEventData.dailyTimeSlots,
-      );
-      const oldEvent: Event = {
-        id: doc.id,
-        ...oldRest,
-        dailyTimeSlots: oldDailyTimeSlots,
-      } as Event;
-
+      const oldEvent = this.mapEventData(doc.id, oldEventData);
       const updateData = {
         ...data,
         updatedAt: DateTimeUtils.getBerlinTime(),
       };
-
       const cleanUpdateData = removeUndefined(updateData);
       await db.collection(this.collection).doc(id).update(cleanUpdateData);
-
       // Kein erneutes Lesen nötig: Firestore wendet keine Server-Transformationen an,
       // das verschmolzene Objekt entspricht exakt dem persistierten Zustand.
       const mergedData = { ...oldEventData, ...cleanUpdateData };
-      const { startDate: newStartDate, endDate: newEndDate, ...newRest } = mergedData;
-      const newDailyTimeSlots = this.convertDateRangeToDailyTimeSlots(
-        newStartDate,
-        newEndDate,
-        mergedData.dailyTimeSlots,
-      );
-      const updatedEvent: Event = {
-        id: doc.id,
-        ...newRest,
-        dailyTimeSlots: newDailyTimeSlots,
-      } as Event;
-
+      const updatedEvent = this.mapEventData(doc.id, mergedData);
       const shouldNotifyFavorites =
-        this.isPubliclyVisibleStatus(oldEvent.status) &&
-        this.isPubliclyVisibleStatus(updatedEvent.status);
+        isPubliclyVisibleStatus(oldEvent.status) && isPubliclyVisibleStatus(updatedEvent.status);
       if (shouldNotifyFavorites) {
         await this.sendEventUpdateNotification(updatedEvent, oldEvent).catch(error => {
           this.logger.error(
@@ -377,7 +434,7 @@ export class EventsService {
           updatedAt: DateTimeUtils.getBerlinTime(),
         });
       });
-
+      await this.invalidateListCache();
       this.logger.debug(`Successfully updated favorite count for event ${eventId}`);
     } catch (error) {
       this.logger.error(`Error updating favorite count for event ${eventId}: ${error.message}`);

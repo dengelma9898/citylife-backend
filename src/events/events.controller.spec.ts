@@ -6,7 +6,6 @@ import { FirebaseStorageService } from '../firebase/firebase-storage.service';
 import { UsersService } from '../users/users.service';
 import { BusinessesService } from '../businesses/application/services/businesses.service';
 import { CsvImportService } from './application/services/csv-import.service';
-import { EventsListQueryService } from './application/services/events-list-query.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Event } from './interfaces/event.interface';
@@ -36,6 +35,9 @@ describe('EventsController', () => {
     getPendingEvents: jest.Mock;
     approveEvent: jest.Mock;
     bulkUpdateCategory: jest.Mock;
+    queryEvents: jest.Mock;
+    countEvents: jest.Mock;
+    exportEventsCsv: jest.Mock;
   };
   let mockUsersService: {
     getBusinessUser: jest.Mock;
@@ -44,11 +46,6 @@ describe('EventsController', () => {
     getUserProfile: jest.Mock;
   };
   let mockBusinessesService: { getById: jest.Mock; update: jest.Mock };
-  let mockEventsListQueryService: {
-    queryEvents: jest.Mock;
-    countEvents: jest.Mock;
-    getFilteredEventsForExport: jest.Mock;
-  };
 
   const mockFirebaseStorageService = {
     uploadFile: jest.fn(),
@@ -93,6 +90,9 @@ describe('EventsController', () => {
       getPendingEvents: jest.fn(),
       approveEvent: jest.fn(),
       bulkUpdateCategory: jest.fn(),
+      queryEvents: jest.fn(),
+      countEvents: jest.fn(),
+      exportEventsCsv: jest.fn(),
     };
     mockUsersService = {
       getBusinessUser: jest.fn(),
@@ -104,11 +104,6 @@ describe('EventsController', () => {
       getById: jest.fn(),
       update: jest.fn(),
     };
-    mockEventsListQueryService = {
-      queryEvents: jest.fn(),
-      countEvents: jest.fn(),
-      getFilteredEventsForExport: jest.fn(),
-    };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [EventsController],
       providers: [
@@ -117,7 +112,6 @@ describe('EventsController', () => {
         { provide: UsersService, useValue: mockUsersService },
         { provide: BusinessesService, useValue: mockBusinessesService },
         { provide: CsvImportService, useValue: mockCsvImportService },
-        { provide: EventsListQueryService, useValue: mockEventsListQueryService },
       ],
     }).compile();
 
@@ -134,7 +128,7 @@ describe('EventsController', () => {
       const result = await controller.getEvents({}, makeRequest());
       expect(result).toHaveLength(1);
       expect(mockEventsService.getAll).toHaveBeenCalled();
-      expect(mockEventsListQueryService.queryEvents).not.toHaveBeenCalled();
+      expect(mockEventsService.queryEvents).not.toHaveBeenCalled();
     });
 
     it('should return paginated response when query params are provided', async () => {
@@ -149,10 +143,10 @@ describe('EventsController', () => {
           hasPreviousPage: false,
         },
       };
-      mockEventsListQueryService.queryEvents.mockResolvedValue(paginatedResponse);
+      mockEventsService.queryEvents.mockResolvedValue(paginatedResponse);
       const result = await controller.getEvents({ page: 1, limit: 50 }, makeRequest());
       expect(result).toEqual(paginatedResponse);
-      expect(mockEventsListQueryService.queryEvents).toHaveBeenCalledWith(
+      expect(mockEventsService.queryEvents).toHaveBeenCalledWith(
         { page: 1, limit: 50 },
         false,
       );
@@ -163,7 +157,7 @@ describe('EventsController', () => {
         ...defaultUserProfile,
         userType: UserType.ADMIN,
       });
-      mockEventsListQueryService.queryEvents.mockResolvedValue({
+      mockEventsService.queryEvents.mockResolvedValue({
         data: [mockEvent],
         meta: {
           page: 1,
@@ -175,7 +169,7 @@ describe('EventsController', () => {
         },
       });
       await controller.getEvents({ approval: 'pending' }, makeRequest());
-      expect(mockEventsListQueryService.queryEvents).toHaveBeenCalledWith(
+      expect(mockEventsService.queryEvents).toHaveBeenCalledWith(
         { approval: 'pending' },
         true,
       );
@@ -183,11 +177,11 @@ describe('EventsController', () => {
   });
 
   describe('getEventsCount', () => {
-    it('should delegate count to list query service', async () => {
-      mockEventsListQueryService.countEvents.mockResolvedValue({ count: 3 });
+    it('should delegate count to events service', async () => {
+      mockEventsService.countEvents.mockResolvedValue({ count: 3 });
       const result = await controller.getEventsCount({ approval: 'active' }, makeRequest());
       expect(result).toEqual({ count: 3 });
-      expect(mockEventsListQueryService.countEvents).toHaveBeenCalledWith(
+      expect(mockEventsService.countEvents).toHaveBeenCalledWith(
         { approval: 'active' },
         false,
       );
@@ -200,10 +194,11 @@ describe('EventsController', () => {
         setHeader: jest.fn(),
         send: jest.fn(),
       };
-      mockEventsListQueryService.getFilteredEventsForExport.mockResolvedValue([mockEvent]);
-      await controller.exportEvents({}, makeRequest(), res as never);
+      mockEventsService.exportEventsCsv.mockResolvedValue('Titel;Beschreibung\nTest Event;Desc');
+      await controller.exportEvents({}, res as never);
+      expect(mockEventsService.exportEventsCsv).toHaveBeenCalledWith({}, true);
       expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/csv; charset=utf-8');
-      expect(res.send).toHaveBeenCalled();
+      expect(res.send).toHaveBeenCalledWith('Titel;Beschreibung\nTest Event;Desc');
     });
   });
 

@@ -5,10 +5,11 @@ import { FirebaseService } from '../firebase/firebase.service';
 import { EventCategoriesService } from '../event-categories/services/event-categories.service';
 import { Event } from './interfaces/event.interface';
 import { CreateEventDto } from './dto/create-event.dto';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { NotificationService } from '../notifications/application/services/notification.service';
 import { EventStatus } from './enums/event-status.enum';
-import { EVENTS_LIST_CACHE_KEY } from './constants/events-list-cache.constants';
+
+const LIST_CACHE_KEY = 'events:list:all';
 
 describe('EventsService', () => {
   let service: EventsService;
@@ -58,8 +59,8 @@ describe('EventsService', () => {
 
   const mockCacheManager = {
     del: jest.fn().mockResolvedValue(undefined),
-    get: jest.fn(),
-    set: jest.fn(),
+    get: jest.fn().mockResolvedValue(null),
+    set: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockEvent: Event = {
@@ -107,6 +108,9 @@ describe('EventsService', () => {
     notificationService = module.get(NotificationService);
 
     jest.clearAllMocks();
+    mockCacheManager.get.mockResolvedValue(null);
+    mockCacheManager.set.mockResolvedValue(undefined);
+    mockCacheManager.del.mockResolvedValue(undefined);
   });
 
   describe('getByIds', () => {
@@ -137,23 +141,97 @@ describe('EventsService', () => {
     });
   });
 
-  describe('getAllUnfiltered and cache invalidation', () => {
-    it('should return all events regardless of status', async () => {
-      const activeEvent = { ...mockEvent, status: EventStatus.ACTIVE };
-      const pendingEvent = { ...mockEvent, id: 'pending', status: EventStatus.PENDING };
+  describe('list queries, export and caching', () => {
+    const activeEvent: Event = {
+      id: 'active-1',
+      title: 'Active Event',
+      description: 'Desc',
+      location: { address: 'A', latitude: 0, longitude: 0 },
+      categoryId: 'cat-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z',
+      status: EventStatus.ACTIVE,
+      dailyTimeSlots: [{ date: '2026-12-01' }],
+    };
+
+    const pendingEvent: Event = {
+      ...activeEvent,
+      id: 'pending-1',
+      title: 'Pending Event',
+      status: EventStatus.PENDING,
+      updatedAt: '2026-01-03T00:00:00.000Z',
+    };
+
+    const setupListFirestore = () => {
+      const collectionGet = jest.fn().mockResolvedValue({
+        docs: [
+          { id: activeEvent.id, data: () => activeEvent },
+          { id: pendingEvent.id, data: () => pendingEvent },
+        ],
+      });
       const mockFirestore = {
-        collection: jest.fn().mockReturnValue({
-          get: jest.fn().mockResolvedValue({
-            docs: [
-              { id: 'event1', data: () => activeEvent },
-              { id: 'pending', data: () => pendingEvent },
-            ],
-          }),
-        }),
+        collection: jest.fn().mockReturnValue({ get: collectionGet }),
       };
       mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-      const result = await service.getAllUnfiltered();
-      expect(result).toHaveLength(2);
+      return collectionGet;
+    };
+
+    it('should return paginated public events for non-admin', async () => {
+      setupListFirestore();
+      const result = await service.queryEvents({ page: 1, limit: 10 }, false);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].id).toBe('active-1');
+      expect(result.meta.total).toBe(1);
+    });
+
+    it('should include pending events for admin by default', async () => {
+      setupListFirestore();
+      const result = await service.queryEvents({ page: 1, limit: 10 }, true);
+      expect(result.data).toHaveLength(2);
+      expect(result.meta.total).toBe(2);
+    });
+
+    it('should reject pending approval filter for non-admin', async () => {
+      setupListFirestore();
+      await expect(service.queryEvents({ approval: 'pending' }, false)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should return facets for admin when requested', async () => {
+      setupListFirestore();
+      const result = await service.queryEvents({ page: 1, limit: 10, facets: true }, true);
+      expect(result.facets?.pendingCount).toBe(1);
+      expect(result.facets?.monthOptions.length).toBeGreaterThan(0);
+    });
+
+    it('should count filtered events', async () => {
+      setupListFirestore();
+      const result = await service.countEvents({ approval: 'pending' }, true);
+      expect(result.count).toBe(1);
+    });
+
+    it('should export filtered events as CSV', async () => {
+      setupListFirestore();
+      const csv = await service.exportEventsCsv({ approval: 'active' }, true);
+      expect(csv).toContain('Active Event');
+      expect(csv).not.toContain('Pending Event');
+    });
+
+    it('should use cache across list reads (queryEvents, getAll, getPendingEvents)', async () => {
+      const collectionGet = setupListFirestore();
+      await service.queryEvents({ page: 1, limit: 10 }, true);
+      expect(mockCacheManager.set).toHaveBeenCalledWith(
+        LIST_CACHE_KEY,
+        [activeEvent, pendingEvent],
+        expect.any(Number),
+      );
+      mockCacheManager.get.mockResolvedValue([activeEvent, pendingEvent]);
+      const publicEvents = await service.getAll();
+      const pendingEvents = await service.getPendingEvents();
+      expect(publicEvents.map(event => event.id)).toEqual(['active-1']);
+      expect(pendingEvents.map(event => event.id)).toEqual(['pending-1']);
+      expect(collectionGet).toHaveBeenCalledTimes(1);
     });
 
     it('should invalidate list cache on create', async () => {
@@ -171,7 +249,37 @@ describe('EventsService', () => {
         },
         EventStatus.PENDING,
       );
-      expect(mockCacheManager.del).toHaveBeenCalledWith(EVENTS_LIST_CACHE_KEY);
+      expect(mockCacheManager.del).toHaveBeenCalledWith(LIST_CACHE_KEY);
+    });
+
+    it('should invalidate list cache on delete', async () => {
+      const mockFirestore = createFirestoreMock(activeEvent);
+      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      await service.delete('active-1');
+      expect(mockCacheManager.del).toHaveBeenCalledWith(LIST_CACHE_KEY);
+    });
+
+    it('should invalidate list cache on updateFavoriteCount', async () => {
+      const transaction = {
+        get: jest.fn().mockResolvedValue({
+          exists: true,
+          data: () => ({ favoriteCount: 2 }),
+        }),
+        update: jest.fn(),
+      };
+      const mockFirestore = {
+        collection: jest.fn().mockReturnValue({
+          doc: jest.fn().mockReturnValue({}),
+        }),
+        runTransaction: jest.fn().mockImplementation(async callback => callback(transaction)),
+      };
+      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      await service.updateFavoriteCount('active-1', true);
+      expect(transaction.update).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ favoriteCount: 3 }),
+      );
+      expect(mockCacheManager.del).toHaveBeenCalledWith(LIST_CACHE_KEY);
     });
   });
 

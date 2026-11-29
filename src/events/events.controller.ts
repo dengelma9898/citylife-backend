@@ -30,7 +30,6 @@ import { FirebaseStorageService } from '../firebase/firebase-storage.service';
 import { UsersService } from '../users/users.service';
 import { BusinessesService } from '../businesses/application/services/businesses.service';
 import { CsvImportService } from './application/services/csv-import.service';
-import { EventsListQueryService } from './application/services/events-list-query.service';
 import { CsvImportResult } from './dto/csv-import-result.dto';
 import { CsvFileValidationPipe } from '../core/pipes/csv-file-validation.pipe';
 import { UserType } from '../users/enums/user-type.enum';
@@ -42,7 +41,6 @@ import { BulkUpdateEventCategoryResult } from './dto/bulk-update-event-category-
 import { EventsListQueryDto, EventsCountQueryDto } from './dto/events-list-query.dto';
 import { EventsListResponse, EventsCountResponse } from './dto/events-list-response.dto';
 import { isPaginatedEventsRequest } from './utils/event-list-filter.util';
-import { eventsToCsv } from './utils/events-export.util';
 
 function isFirebaseAnonymousUser(user?: { firebase?: { sign_in_provider?: string } }): boolean {
   return user?.firebase?.sign_in_provider === 'anonymous';
@@ -61,7 +59,6 @@ export class EventsController {
     private readonly usersService: UsersService,
     private readonly businessesService: BusinessesService,
     private readonly csvImportService: CsvImportService,
-    private readonly eventsListQueryService: EventsListQueryService,
   ) {
     this.logger.log('EventsController initialized');
   }
@@ -148,7 +145,7 @@ export class EventsController {
         throw new ForbiddenException();
       }
       const isAdmin = await this.isActorAdmin(actorUid);
-      return this.eventsListQueryService.queryEvents(query, isAdmin);
+      return this.eventsService.queryEvents(query, isAdmin);
     }
     this.logger.log('GET /events (legacy)');
     return this.eventsService.getAll();
@@ -166,7 +163,7 @@ export class EventsController {
       throw new ForbiddenException();
     }
     const isAdmin = await this.isActorAdmin(actorUid);
-    return this.eventsListQueryService.countEvents(query, isAdmin);
+    return this.eventsService.countEvents(query, isAdmin);
   }
 
   @Get('export')
@@ -175,17 +172,10 @@ export class EventsController {
   @ApiOperation({ summary: 'Exportiert gefilterte Events als CSV' })
   public async exportEvents(
     @Query() query: EventsCountQueryDto,
-    @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
     this.logger.log(`GET /events/export ${JSON.stringify(query)}`);
-    const actorUid = req.user?.uid;
-    if (!actorUid) {
-      throw new ForbiddenException();
-    }
-    const isAdmin = await this.isActorAdmin(actorUid);
-    const events = await this.eventsListQueryService.getFilteredEventsForExport(query, isAdmin);
-    const csv = eventsToCsv(events);
+    const csv = await this.eventsService.exportEventsCsv(query, true);
     const filename = `events-export-${new Date().toISOString().slice(0, 10)}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
