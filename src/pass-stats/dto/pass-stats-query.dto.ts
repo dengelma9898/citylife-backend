@@ -1,5 +1,5 @@
 import { IsEnum, IsOptional } from 'class-validator';
-import { PassStatsPeriod } from '../domain/interfaces/pass-stats-response.interface';
+import { PassStatsPeriod } from '../pass-stats.interface';
 
 export class PassStatsQueryDto {
   @IsOptional()

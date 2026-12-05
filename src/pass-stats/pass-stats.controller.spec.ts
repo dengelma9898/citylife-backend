@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UnauthorizedException } from '@nestjs/common';
 import { PassStatsController } from './pass-stats.controller';
-import { PassStatsService } from '../services/pass-stats.service';
-import { AuthGuard } from '../../../core/guards/auth.guard';
+import { PassStatsService } from './pass-stats.service';
+import { AuthGuard } from '../core/guards/auth.guard';
 
 describe('PassStatsController', () => {
   let controller: PassStatsController;

@@ -12,7 +12,7 @@ import { BusinessStatus } from '../../domain/enums/business-status.enum';
 import { KeywordsService } from '../../../keywords/keywords.service';
 import { EventsService } from '../../../events/events.service';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
-import { PassScanService } from '../../../pass-stats/application/services/pass-scan.service';
+import { PassStatsService } from '../../../pass-stats/pass-stats.service';
 
 describe('BusinessesService', () => {
   let service: BusinessesService;
@@ -50,7 +50,7 @@ describe('BusinessesService', () => {
     broadcastToBusinessUsers: jest.fn().mockResolvedValue(undefined),
   };
 
-  const mockPassScanService = {
+  const mockPassStatsService = {
     recordScanFromBusinessScan: jest.fn().mockResolvedValue(undefined),
   };
 
@@ -127,7 +127,7 @@ describe('BusinessesService', () => {
           useValue: { getFirestore: jest.fn().mockReturnValue(mockFirestore) },
         },
         { provide: NotificationService, useValue: mockNotificationService },
-        { provide: PassScanService, useValue: mockPassScanService },
+        { provide: PassStatsService, useValue: mockPassStatsService },
       ],
     }).compile();
     service = module.get<BusinessesService>(BusinessesService);
@@ -496,7 +496,7 @@ describe('BusinessesService', () => {
       });
       expect(result.id).toBe('business-scan-1');
       expect(result.customers).toHaveLength(1);
-      expect(mockPassScanService.recordScanFromBusinessScan).toHaveBeenCalledWith(
+      expect(mockPassStatsService.recordScanFromBusinessScan).toHaveBeenCalledWith(
         expect.objectContaining({
           businessId: 'business-scan-1',
           businessName: 'Scan Business',
@@ -525,7 +525,7 @@ describe('BusinessesService', () => {
         id: 'business-scan-2',
         data: () => toFirestoreDoc(businessWithId, 'business-scan-2').data(),
       });
-      mockPassScanService.recordScanFromBusinessScan.mockRejectedValue(new Error('firestore error'));
+      mockPassStatsService.recordScanFromBusinessScan.mockRejectedValue(new Error('firestore error'));
       const result = await service.addCustomerScan('business-scan-2', {
         customerId: 'NSP-user-2',
         userId: 'user-2',

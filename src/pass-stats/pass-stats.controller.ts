@@ -16,11 +16,14 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { AuthGuard } from '../../../core/guards/auth.guard';
-import { PassStatsService } from '../services/pass-stats.service';
-import { PassStatsQueryDto } from '../../dto/pass-stats-query.dto';
-import { PassStatsResponse } from '../../domain/interfaces/pass-stats-response.interface';
+import { AuthGuard } from '../core/guards/auth.guard';
+import { PassStatsService } from './pass-stats.service';
+import { PassStatsQueryDto } from './dto/pass-stats-query.dto';
+import { PassStatsResponse } from './pass-stats.interface';
 
+/**
+ * Exposes City Pass usage statistics for authenticated users.
+ */
 @ApiTags('users')
 @ApiBearerAuth()
 @Controller('users')
@@ -29,6 +32,9 @@ export class PassStatsController {
 
   constructor(private readonly passStatsService: PassStatsService) {}
 
+  /**
+   * Returns Pass-Statistik for the authenticated user over the requested period.
+   */
   @Get(':id/pass-stats')
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Get City Pass usage statistics for the authenticated user' })

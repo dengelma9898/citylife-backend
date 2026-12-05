@@ -14,7 +14,7 @@ import { KeywordsService } from '../../../keywords/keywords.service';
 import { EventsService } from '../../../events/events.service';
 import { DateTimeUtils } from '../../../utils/date-time.utils';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
-import { PassScanService } from '../../../pass-stats/application/services/pass-scan.service';
+import { PassStatsService } from '../../../pass-stats/pass-stats.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { removeUndefined } from '../../../firebase/firebase-mapper.util';
 
@@ -29,8 +29,8 @@ export class BusinessesService {
     private readonly keywordsService: KeywordsService,
     private readonly eventsService: EventsService,
     private readonly notificationService: NotificationService,
-    @Inject(forwardRef(() => PassScanService))
-    private readonly passScanService: PassScanService,
+    @Inject(forwardRef(() => PassStatsService))
+    private readonly passStatsService: PassStatsService,
   ) {}
 
   private toPlainObject(business: Business): Omit<Business, 'id'> {
@@ -313,7 +313,7 @@ export class BusinessesService {
     };
     const savedBusiness = await this.updateInFirestore(businessId, updatedBusiness);
     try {
-      await this.passScanService.recordScanFromBusinessScan({
+      await this.passStatsService.recordScanFromBusinessScan({
         businessId,
         businessName: existingBusiness.name,
         scanData,

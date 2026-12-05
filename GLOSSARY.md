@@ -59,3 +59,15 @@ _Avoid_: Veranstaltung (als Entitätsname), Termin, Spot
 **Event-Freigabe**:
 Der Moderationsstatus eines Events — entweder aktiv (öffentlich sichtbar, inkl. direkt von Admins angelegter Events und Altbeständen ohne expliziten Status) oder ausstehend (eingereicht und erst nach redaktioneller Freigabe sichtbar).
 _Avoid_: Event-Status (alleinstehend, da mehrdeutig mit dem zeitlichen Verlauf vergangen/laufend/zukünftig)
+
+**City Pass**:
+Der digitale Vorteilspass der App, mit dem Nutzerinnen und Nutzer bei teilnehmenden Partnerbetrieben Vorteile einlösen können.
+_Avoid_: Nürnberg-Pass, Kundenkarte, Gutschein
+
+**Pass-Scan**:
+Ein bei einem Partnerbetrieb erfasster Scan eines City Pass mit eingelöstem Vorteil, Zeitpunkt sowie optional Preis und Personenzahl; doppelte Erfassungen desselben Scans werden nicht mehrfach gezählt.
+_Avoid_: Customer Scan (als Nutzer-Historie), Check-in, Einlösung
+
+**Pass-Statistik**:
+Die zeitraumbezogene Nutzungsauswertung der Pass-Scans einer Nutzerin oder eines Nutzers (aktueller Monat oder aktuelles Jahr) inklusive Nutzungsanzahl und der jüngsten Scans.
+_Avoid_: Pass-Report, Scan-Statistik, Benefit-Historie
