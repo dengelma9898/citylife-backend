@@ -1,79 +1,22 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { NewsService } from './news.service';
 import { UsersService } from '../users/users.service';
 import { FirebaseService } from '../firebase/firebase.service';
 import { FirebaseStorageService } from '../firebase/firebase-storage.service';
 import { NotificationService } from '../notifications/application/services/notification.service';
-import {
-  TextNewsItem,
-  ImageNewsItem,
-  PollNewsItem,
-} from './interfaces/news-item.interface';
+import { TextNewsItem, ImageNewsItem, PollNewsItem } from './interfaces/news-item.interface';
 import { CreateTextNewsDto } from './dto/create-text-news.dto';
 import { CreateImageNewsDto } from './dto/create-image-news.dto';
 import { CreatePollNewsDto } from './dto/create-poll-news.dto';
 import { CreateReactionDto } from './dto/create-reaction.dto';
 import { VotePollDto } from './dto/vote-poll.dto';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { InMemoryFirestore } from '../firebase/testing/in-memory-firestore';
+import { createFirebaseServiceMock } from '../firebase/testing/create-firebase-service-mock';
 
 describe('NewsService', () => {
   let service: NewsService;
-  let usersService: UsersService;
-  let firebaseService: FirebaseService;
-  let firebaseStorageService: FirebaseStorageService;
-  let notificationService: jest.Mocked<Pick<NotificationService, 'broadcastToUsers'>>;
-
-  const createFirestoreMock = (mockData: any = {}, docsList: any[] = []) => {
-    const mockDoc = {
-      id: 'mock-id',
-      exists: true,
-      data: () => mockData,
-      get: jest.fn().mockResolvedValue({
-        exists: true,
-        data: () => mockData,
-      }),
-      set: jest.fn().mockResolvedValue(undefined),
-      update: jest.fn().mockResolvedValue(undefined),
-      delete: jest.fn().mockResolvedValue(undefined),
-    };
-
-    const mockCollection = {
-      doc: jest.fn().mockReturnValue(mockDoc),
-      add: jest.fn().mockResolvedValue({ id: 'mock-id' }),
-      where: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      get: jest.fn().mockResolvedValue({
-        docs: docsList.length > 0 ? docsList : [{ id: 'mock-id', data: () => mockData }],
-      }),
-    };
-
-    const mockTransaction = {
-      get: jest.fn().mockResolvedValue({
-        exists: true,
-        data: () => mockData,
-      }),
-      set: jest.fn().mockReturnThis(),
-      update: jest.fn().mockReturnThis(),
-      delete: jest.fn().mockReturnThis(),
-    };
-
-    return {
-      collection: jest.fn().mockReturnValue(mockCollection),
-      batch: jest.fn().mockReturnValue({
-        set: jest.fn().mockReturnThis(),
-        update: jest.fn().mockReturnThis(),
-        delete: jest.fn().mockReturnThis(),
-        commit: jest.fn().mockResolvedValue(undefined),
-      }),
-      runTransaction: jest.fn().mockImplementation(async (callback) => {
-        return callback(mockTransaction);
-      }),
-    };
-  };
-
-  const mockFirebaseService = {
-    getFirestore: jest.fn().mockReturnValue(createFirestoreMock()),
-  };
+  let firestore: InMemoryFirestore;
 
   const mockUsersService = {
     getUserProfilesByIds: jest.fn().mockResolvedValue(new Map()),
@@ -133,51 +76,33 @@ describe('NewsService', () => {
     views: 0,
   };
 
+  const seedNewsItem = (item: TextNewsItem | ImageNewsItem | PollNewsItem): void => {
+    const { id, ...data } = item;
+    firestore.seedDoc(`news/${id}`, data as unknown as Record<string, unknown>);
+  };
+
   beforeEach(async () => {
+    firestore = new InMemoryFirestore();
+    mockUsersService.getUserProfilesByIds.mockResolvedValue(new Map());
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NewsService,
-        {
-          provide: UsersService,
-          useValue: mockUsersService,
-        },
-        {
-          provide: FirebaseService,
-          useValue: mockFirebaseService,
-        },
-        {
-          provide: FirebaseStorageService,
-          useValue: mockFirebaseStorageService,
-        },
-        {
-          provide: NotificationService,
-          useValue: mockNotificationService,
-        },
+        { provide: UsersService, useValue: mockUsersService },
+        { provide: FirebaseService, useValue: createFirebaseServiceMock(firestore) },
+        { provide: FirebaseStorageService, useValue: mockFirebaseStorageService },
+        { provide: NotificationService, useValue: mockNotificationService },
       ],
     }).compile();
-
     service = await module.resolve(NewsService);
-    usersService = module.get<UsersService>(UsersService);
-    firebaseService = module.get<FirebaseService>(FirebaseService);
-    firebaseStorageService = module.get<FirebaseStorageService>(FirebaseStorageService);
-    notificationService = module.get(NotificationService);
-
     jest.clearAllMocks();
   });
 
   describe('getAll', () => {
     it('should return all news items with author info', async () => {
-      const mockFirestore = createFirestoreMock(mockTextNewsItem);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      seedNewsItem(mockTextNewsItem);
       mockUsersService.getUserProfilesByIds.mockResolvedValue(
         new Map([
-          [
-            'user1',
-            {
-              name: 'Test User',
-              profilePictureUrl: 'https://example.com/avatar.jpg',
-            },
-          ],
+          ['user1', { name: 'Test User', profilePictureUrl: 'https://example.com/avatar.jpg' }],
         ]),
       );
 
@@ -190,32 +115,20 @@ describe('NewsService', () => {
 
   describe('getById', () => {
     it('should return a news item by id with author info', async () => {
-      const mockFirestore = createFirestoreMock(mockTextNewsItem);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      seedNewsItem(mockTextNewsItem);
       mockUsersService.getUserProfilesByIds.mockResolvedValue(
         new Map([
-          [
-            'user1',
-            {
-              name: 'Test User',
-              profilePictureUrl: 'https://example.com/avatar.jpg',
-            },
-          ],
+          ['user1', { name: 'Test User', profilePictureUrl: 'https://example.com/avatar.jpg' }],
         ]),
       );
 
       const result = await service.getById('news1');
 
-      expect(result).toBeDefined();
       expect(result?.id).toBe('news1');
       expect(result?.authorName).toBe('Test User');
     });
 
     it('should return null if news item not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirestore.collection().doc().get.mockResolvedValue({ exists: false });
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
       const result = await service.getById('nonexistent');
 
       expect(result).toBeNull();
@@ -223,10 +136,7 @@ describe('NewsService', () => {
   });
 
   describe('createTextNews', () => {
-    it('should create a new text news item', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
+    it('should create a new text news item and broadcast newNews notification', async () => {
       const createDto: CreateTextNewsDto = {
         content: 'New Text News',
         authorId: 'user1',
@@ -234,16 +144,19 @@ describe('NewsService', () => {
 
       const result = await service.createTextNews(createDto);
 
-      expect(result).toBeDefined();
+      expect(result.id).toBe('doc-1');
       expect(result.type).toBe('text');
       expect(result.content).toBe(createDto.content);
-      expect(mockFirestore.collection().add).toHaveBeenCalled();
+      expect(firestore.getDoc('news/doc-1')).toMatchObject({
+        type: 'text',
+        content: 'New Text News',
+      });
       expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledWith('newNews', {
         title: 'Neue Nachricht verfügbar',
         body: 'New Text News',
         data: {
           type: 'NEW_NEWS',
-          newsId: 'mock-id',
+          newsId: 'doc-1',
           newsTitle: 'New Text News',
         },
       });
@@ -252,9 +165,6 @@ describe('NewsService', () => {
 
   describe('createImageNews', () => {
     it('should create a new image news item and broadcast newNews notification', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
       const createDto: CreateImageNewsDto = {
         content: 'New Image News',
         imageUrls: ['https://example.com/image1.jpg'],
@@ -263,16 +173,19 @@ describe('NewsService', () => {
 
       const result = await service.createImageNews(createDto);
 
-      expect(result).toBeDefined();
+      expect(result.id).toBe('doc-1');
       expect(result.type).toBe('image');
       expect(result.imageUrls).toEqual(createDto.imageUrls);
-      expect(mockFirestore.collection().add).toHaveBeenCalled();
+      expect(firestore.getDoc('news/doc-1')).toMatchObject({
+        type: 'image',
+        imageUrls: createDto.imageUrls,
+      });
       expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledWith('newNews', {
         title: 'Neue Nachricht verfügbar',
         body: 'New Image News',
         data: {
           type: 'NEW_NEWS',
-          newsId: 'mock-id',
+          newsId: 'doc-1',
           newsTitle: 'New Image News',
         },
       });
@@ -281,9 +194,6 @@ describe('NewsService', () => {
 
   describe('createPollNews', () => {
     it('should create a new poll news item and broadcast newNews notification', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
       const createDto: CreatePollNewsDto = {
         content: 'New Poll Question?',
         authorId: 'user1',
@@ -299,17 +209,20 @@ describe('NewsService', () => {
 
       const result = await service.createPollNews(createDto);
 
-      expect(result).toBeDefined();
+      expect(result.id).toBe('doc-1');
       expect(result.type).toBe('poll');
       expect(result.question).toBe(createDto.content);
       expect(result.options).toHaveLength(2);
-      expect(mockFirestore.collection().add).toHaveBeenCalled();
+      expect(firestore.getDoc('news/doc-1')).toMatchObject({
+        type: 'poll',
+        question: 'New Poll Question?',
+      });
       expect(mockNotificationService.broadcastToUsers).toHaveBeenCalledWith('newNews', {
         title: 'Neue Nachricht verfügbar',
         body: 'New Poll Question?',
         data: {
           type: 'NEW_NEWS',
-          newsId: 'mock-id',
+          newsId: 'doc-1',
           newsTitle: 'New Poll Question?',
         },
       });
@@ -317,53 +230,37 @@ describe('NewsService', () => {
   });
 
   describe('update', () => {
-    it('should update a news item', async () => {
-      const mockFirestore = createFirestoreMock(mockTextNewsItem);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+    it('should update a news item and persist changes', async () => {
+      seedNewsItem(mockTextNewsItem);
 
-      const updateData = {
-        content: 'Updated Content',
-      };
+      const result = await service.update('news1', { content: 'Updated Content' });
 
-      const result = await service.update('news1', updateData);
-
-      expect(result).toBeDefined();
-      expect(mockFirestore.collection().doc().update).toHaveBeenCalled();
+      expect((result as TextNewsItem).content).toBe('Updated Content');
+      expect(firestore.getDoc('news/news1')).toMatchObject({ content: 'Updated Content' });
     });
 
     it('should throw NotFoundException if news item not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirestore.collection().doc().get.mockResolvedValue({ exists: false });
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
       await expect(service.update('nonexistent', {})).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('delete', () => {
-    it('should delete a news item', async () => {
-      const mockFirestore = createFirestoreMock(mockTextNewsItem);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+    it('should delete a news item from Firestore', async () => {
+      seedNewsItem(mockTextNewsItem);
 
       await service.delete('news1');
 
-      expect(mockFirestore.collection().doc().delete).toHaveBeenCalled();
+      expect(firestore.getDoc('news/news1')).toBeUndefined();
     });
 
     it('should throw NotFoundException if news item not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirestore.collection().doc().get.mockResolvedValue({ exists: false });
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
       await expect(service.delete('nonexistent')).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('postReaction', () => {
-    it('should add a new reaction', async () => {
-      const mockFirestore = createFirestoreMock(mockTextNewsItem);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
+    it('should add a new reaction inside a transaction and persist it', async () => {
+      seedNewsItem(mockTextNewsItem);
       const reactionDto: CreateReactionDto = {
         userId: 'user1',
         reactionType: 'like',
@@ -371,31 +268,27 @@ describe('NewsService', () => {
 
       const result = await service.postReaction('news1', reactionDto);
 
-      expect(result).toBeDefined();
-      expect(mockFirestore.runTransaction).toHaveBeenCalled();
+      expect(result.reactions).toEqual([{ userId: 'user1', type: 'like' }]);
+      expect(firestore.getDoc('news/news1')?.reactions).toEqual([
+        { userId: 'user1', type: 'like' },
+      ]);
     });
 
     it('should throw NotFoundException if news item not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirestore.collection().doc().get.mockResolvedValue({ exists: false });
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
       const reactionDto: CreateReactionDto = {
         userId: 'user1',
         reactionType: 'like',
       };
 
       await expect(service.postReaction('nonexistent', reactionDto)).rejects.toThrow(
-        new Error('updatedNewsDoc.data is not a function'),
+        NotFoundException,
       );
     });
   });
 
   describe('votePoll', () => {
-    it('should add a vote to a poll', async () => {
-      const mockFirestore = createFirestoreMock(mockPollNewsItem);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
+    it('should add a vote to a poll inside a transaction and persist counts', async () => {
+      seedNewsItem(mockPollNewsItem);
       const voteDto: VotePollDto = {
         userId: 'user1',
         optionId: 'opt1',
@@ -403,29 +296,22 @@ describe('NewsService', () => {
 
       const result = await service.votePoll('news3', voteDto);
 
-      expect(result).toBeDefined();
-      expect(mockFirestore.runTransaction).toHaveBeenCalled();
+      expect(result.votes).toBe(1);
+      expect(result.options[0].voters).toEqual(['user1']);
+      expect(firestore.getDoc('news/news3')?.votes).toBe(1);
     });
 
     it('should throw NotFoundException if news item not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirestore.collection().doc().get.mockResolvedValue({ exists: false });
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
       const voteDto: VotePollDto = {
         userId: 'user1',
         optionId: 'opt1',
       };
 
-      await expect(service.votePoll('nonexistent', voteDto)).rejects.toThrow(
-        new Error('News item is not a poll'),
-      );
+      await expect(service.votePoll('nonexistent', voteDto)).rejects.toThrow(NotFoundException);
     });
 
     it('should throw BadRequestException if news item is not a poll', async () => {
-      const mockFirestore = createFirestoreMock(mockTextNewsItem);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
+      seedNewsItem(mockTextNewsItem);
       const voteDto: VotePollDto = {
         userId: 'user1',
         optionId: 'opt1',
@@ -436,161 +322,98 @@ describe('NewsService', () => {
   });
 
   describe('incrementViewCount', () => {
-    it('should increment view count', async () => {
-      const mockFirestore = createFirestoreMock(mockTextNewsItem);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+    it('should increment view count inside a transaction', async () => {
+      seedNewsItem(mockTextNewsItem);
 
       await service.incrementViewCount('news1');
 
-      expect(mockFirestore.runTransaction).toHaveBeenCalled();
+      expect(firestore.getDoc('news/news1')?.views).toBe(1);
     });
 
-    xit('should throw NotFoundException if news item not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirestore.collection().doc().get.mockResolvedValue({ exists: false });
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
-      await expect(service.incrementViewCount('nonexistent')).rejects.toThrow(
-        new Error('updatedNewsDoc.data is not a function'),
-      );
+    it('should throw NotFoundException if news item not found', async () => {
+      await expect(service.incrementViewCount('nonexistent')).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('enforceNewsLimit', () => {
+    const seedOlderNews = (count: number): void => {
+      for (let i = 0; i < count; i++) {
+        seedNewsItem({
+          ...mockTextNewsItem,
+          id: `news-${i}`,
+          createdAt: `2024-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
+        });
+      }
+    };
+
     it('should not delete any news when count is below limit', async () => {
-      const docsList = Array.from({ length: 5 }, (_, i) => ({
-        id: `news-${i}`,
-        data: () => ({ ...mockTextNewsItem, id: `news-${i}` }),
-      }));
-      const mockFirestore = createFirestoreMock(mockTextNewsItem, docsList);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      seedOlderNews(4);
 
-      const createDto: CreateTextNewsDto = {
-        content: 'New Text News',
-        authorId: 'user1',
-      };
+      await service.createTextNews({ content: 'New Text News', authorId: 'user1' });
 
-      await service.createTextNews(createDto);
-
+      expect(Object.keys(firestore.getCollection('news'))).toHaveLength(5);
       expect(mockFirebaseStorageService.deleteFile).not.toHaveBeenCalled();
     });
 
-    it('should not delete any news when count equals limit', async () => {
-      const docsList = Array.from({ length: 10 }, (_, i) => ({
-        id: `news-${i}`,
-        data: () => ({ ...mockTextNewsItem, id: `news-${i}` }),
-      }));
-      const mockFirestore = createFirestoreMock(mockTextNewsItem, docsList);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+    it('should not delete any news when count equals limit after creation', async () => {
+      seedOlderNews(9);
 
-      const createDto: CreateTextNewsDto = {
-        content: 'New Text News',
-        authorId: 'user1',
-      };
+      await service.createTextNews({ content: 'New Text News', authorId: 'user1' });
 
-      await service.createTextNews(createDto);
-
+      expect(Object.keys(firestore.getCollection('news'))).toHaveLength(10);
       expect(mockFirebaseStorageService.deleteFile).not.toHaveBeenCalled();
     });
 
     it('should delete oldest news when count exceeds limit', async () => {
-      const docsList = Array.from({ length: 11 }, (_, i) => ({
-        id: `news-${i}`,
-        data: () => ({
-          ...mockTextNewsItem,
-          id: `news-${i}`,
-          createdAt: `2024-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
-        }),
-      }));
-      const mockFirestore = createFirestoreMock(mockTextNewsItem, docsList);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      seedOlderNews(10);
 
-      const createDto: CreateTextNewsDto = {
-        content: 'New Text News',
-        authorId: 'user1',
-      };
+      await service.createTextNews({ content: 'New Text News', authorId: 'user1' });
 
-      await service.createTextNews(createDto);
-
-      expect(mockFirestore.collection().doc).toHaveBeenCalledWith('news-0');
-      expect(mockFirestore.collection().doc().delete).toHaveBeenCalled();
+      expect(firestore.getDoc('news/news-0')).toBeUndefined();
+      expect(firestore.getDoc('news/news-1')).toBeDefined();
+      expect(Object.keys(firestore.getCollection('news'))).toHaveLength(10);
     });
 
     it('should delete multiple oldest news items when count exceeds limit by more than 1', async () => {
-      const docsList = Array.from({ length: 13 }, (_, i) => ({
-        id: `news-${i}`,
-        data: () => ({
-          ...mockTextNewsItem,
-          id: `news-${i}`,
-          createdAt: `2024-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
-        }),
-      }));
-      const mockFirestore = createFirestoreMock(mockTextNewsItem, docsList);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      seedOlderNews(12);
 
-      const createDto: CreateTextNewsDto = {
-        content: 'New Text News',
-        authorId: 'user1',
-      };
+      await service.createTextNews({ content: 'New Text News', authorId: 'user1' });
 
-      await service.createTextNews(createDto);
-
-      expect(mockFirestore.collection().doc).toHaveBeenCalledWith('news-0');
-      expect(mockFirestore.collection().doc).toHaveBeenCalledWith('news-1');
-      expect(mockFirestore.collection().doc).toHaveBeenCalledWith('news-2');
+      expect(firestore.getDoc('news/news-0')).toBeUndefined();
+      expect(firestore.getDoc('news/news-1')).toBeUndefined();
+      expect(firestore.getDoc('news/news-2')).toBeUndefined();
+      expect(firestore.getDoc('news/news-3')).toBeDefined();
+      expect(Object.keys(firestore.getCollection('news'))).toHaveLength(10);
     });
 
-    it('should delete images from storage when deleting image news', async () => {
-      const imageNewsData: ImageNewsItem = {
+    it('should delete images from storage when deleting oldest image news', async () => {
+      seedOlderNews(10);
+      seedNewsItem({
         ...mockImageNewsItem,
         id: 'news-0',
-        imageUrls: ['https://storage.example.com/image1.jpg', 'https://storage.example.com/image2.jpg'],
+        imageUrls: [
+          'https://storage.example.com/image1.jpg',
+          'https://storage.example.com/image2.jpg',
+        ],
         createdAt: '2024-01-01T00:00:00.000Z',
-      };
-      const docsList = [
-        { id: 'news-0', data: () => imageNewsData },
-        ...Array.from({ length: 10 }, (_, i) => ({
-          id: `news-${i + 1}`,
-          data: () => ({
-            ...mockTextNewsItem,
-            id: `news-${i + 1}`,
-            createdAt: `2024-01-${String(i + 2).padStart(2, '0')}T00:00:00.000Z`,
-          }),
-        })),
-      ];
-      const mockFirestore = createFirestoreMock(mockTextNewsItem, docsList);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      });
 
-      const createDto: CreateTextNewsDto = {
-        content: 'New Text News',
-        authorId: 'user1',
-      };
+      await service.createTextNews({ content: 'New Text News', authorId: 'user1' });
 
-      await service.createTextNews(createDto);
-
-      expect(mockFirebaseStorageService.deleteFile).toHaveBeenCalledWith('https://storage.example.com/image1.jpg');
-      expect(mockFirebaseStorageService.deleteFile).toHaveBeenCalledWith('https://storage.example.com/image2.jpg');
+      expect(firestore.getDoc('news/news-0')).toBeUndefined();
+      expect(mockFirebaseStorageService.deleteFile).toHaveBeenCalledWith(
+        'https://storage.example.com/image1.jpg',
+      );
+      expect(mockFirebaseStorageService.deleteFile).toHaveBeenCalledWith(
+        'https://storage.example.com/image2.jpg',
+      );
       expect(mockFirebaseStorageService.deleteFile).toHaveBeenCalledTimes(2);
     });
 
     it('should not call deleteFile for text news without images', async () => {
-      const docsList = Array.from({ length: 11 }, (_, i) => ({
-        id: `news-${i}`,
-        data: () => ({
-          ...mockTextNewsItem,
-          id: `news-${i}`,
-          createdAt: `2024-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
-        }),
-      }));
-      const mockFirestore = createFirestoreMock(mockTextNewsItem, docsList);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      seedOlderNews(10);
 
-      const createDto: CreateTextNewsDto = {
-        content: 'New Text News',
-        authorId: 'user1',
-      };
-
-      await service.createTextNews(createDto);
+      await service.createTextNews({ content: 'New Text News', authorId: 'user1' });
 
       expect(mockFirebaseStorageService.deleteFile).not.toHaveBeenCalled();
     });

@@ -34,4 +34,5 @@ Read during `/code-review`. Mechanical checks (formatting, unused-vars, return t
 ## Testing & Docs
 
 - Follow Arrange-Act-Assert; mock external dependencies; test success, error, and edge cases.
+- **Firestore unit tests**: Use `InMemoryFirestore` + `createFirebaseServiceMock(db)` from `src/firebase/testing/` instead of hand-rolling inline `jest.fn()` Firestore chains in new or touched specs.
 - Update `README.md` when changing env vars, npm scripts, setup/Docker/CI, or public API endpoints.

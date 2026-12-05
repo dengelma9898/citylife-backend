@@ -1,48 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { KeywordsService } from './keywords.service';
 import { FirebaseService } from '../firebase/firebase.service';
 import { CreateKeywordDto } from './dto/create-keyword.dto';
 import { UpdateKeywordDto } from './dto/update-keyword.dto';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { InMemoryFirestore } from '../firebase/testing/in-memory-firestore';
+import { createFirebaseServiceMock } from '../firebase/testing/create-firebase-service-mock';
 
 describe('KeywordsService', () => {
   let service: KeywordsService;
-  let firebaseService: FirebaseService;
+  let firestore: InMemoryFirestore;
+  let getFirestoreSpy: jest.SpyInstance;
 
-  const createFirestoreMock = (mockData: any = {}) => {
-    const mockDoc = {
-      id: 'mock-id',
-      exists: true,
-      data: () => mockData,
-      get: jest.fn().mockResolvedValue({
-        exists: true,
-        data: () => mockData,
-      }),
-      set: jest.fn().mockResolvedValue(undefined),
-      update: jest.fn().mockResolvedValue(undefined),
-      delete: jest.fn().mockResolvedValue(undefined),
-    };
-
-    const mockCollection = {
-      doc: jest.fn().mockReturnValue(mockDoc),
-      add: jest.fn().mockResolvedValue({ id: 'mock-id' }),
-      where: jest.fn().mockReturnThis(),
-      get: jest.fn().mockResolvedValue({
-        docs: [{ id: 'mock-id', data: () => mockData }],
-      }),
-    };
-
-    return {
-      collection: jest.fn().mockReturnValue(mockCollection),
-    };
-  };
-
-  const mockFirebaseService = {
-    getFirestore: jest.fn().mockReturnValue(createFirestoreMock()),
-  };
-
-  const mockKeyword = {
-    id: 'keyword1',
+  const mockKeywordData = {
     name: 'Test Keyword',
     description: 'Test Description',
     createdAt: '2024-01-01T00:00:00.000Z',
@@ -56,23 +27,20 @@ describe('KeywordsService', () => {
   };
 
   beforeEach(async () => {
+    firestore = new InMemoryFirestore();
+    const firebaseServiceMock = createFirebaseServiceMock(firestore);
+    getFirestoreSpy = jest.spyOn(firebaseServiceMock, 'getFirestore');
     mockCacheManager.get.mockResolvedValue(undefined);
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         KeywordsService,
-        {
-          provide: FirebaseService,
-          useValue: mockFirebaseService,
-        },
-        {
-          provide: CACHE_MANAGER,
-          useValue: mockCacheManager,
-        },
+        { provide: FirebaseService, useValue: firebaseServiceMock },
+        { provide: CACHE_MANAGER, useValue: mockCacheManager },
       ],
     }).compile();
 
     service = module.get<KeywordsService>(KeywordsService);
-    firebaseService = module.get<FirebaseService>(FirebaseService);
   });
 
   afterEach(() => {
@@ -81,8 +49,7 @@ describe('KeywordsService', () => {
 
   describe('getAll', () => {
     it('should return an array of keywords', async () => {
-      const mockFirestore = createFirestoreMock(mockKeyword);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      firestore.seedDoc('keywords/keyword1', mockKeywordData);
 
       const result = await service.getAll();
 
@@ -99,38 +66,30 @@ describe('KeywordsService', () => {
       const result = await service.getAll();
 
       expect(result).toEqual(cachedKeywords);
-      expect(mockFirebaseService.getFirestore).not.toHaveBeenCalled();
+      expect(getFirestoreSpy).not.toHaveBeenCalled();
     });
   });
 
   describe('getById', () => {
     it('should return a keyword by id', async () => {
-      const mockFirestore = createFirestoreMock(mockKeyword);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+      firestore.seedDoc('keywords/keyword1', mockKeywordData);
 
       const result = await service.getById('keyword1');
 
       expect(result).toBeDefined();
-      expect(result.id).toBe('keyword1');
-      expect(result.name).toBe('Test Keyword');
+      expect(result?.id).toBe('keyword1');
+      expect(result?.name).toBe('Test Keyword');
     });
 
-    xit('should throw NotFoundException if keyword not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirestore.collection().doc().get.mockResolvedValue({ exists: false });
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+    it('should return null if keyword not found', async () => {
+      const result = await service.getById('nonexistent');
 
-      await expect(service.getById('nonexistent')).rejects.toThrow(
-        new Error('updatedNewsDoc.data is not a function'),
-      );
+      expect(result).toBeNull();
     });
   });
 
   describe('create', () => {
-    it('should create a new keyword', async () => {
-      const mockFirestore = createFirestoreMock();
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
+    it('should create a new keyword and persist it in Firestore', async () => {
       const createDto: CreateKeywordDto = {
         name: 'New Keyword',
         description: 'New Description',
@@ -138,19 +97,20 @@ describe('KeywordsService', () => {
 
       const result = await service.create(createDto);
 
-      expect(result).toBeDefined();
+      expect(result.id).toBe('doc-1');
       expect(result.name).toBe(createDto.name);
       expect(result.description).toBe(createDto.description);
-      expect(mockFirestore.collection().add).toHaveBeenCalled();
+      expect(firestore.getDoc('keywords/doc-1')).toMatchObject({
+        name: 'New Keyword',
+        description: 'New Description',
+      });
       expect(mockCacheManager.del).toHaveBeenCalled();
     });
   });
 
   describe('update', () => {
-    it('should update a keyword', async () => {
-      const mockFirestore = createFirestoreMock(mockKeyword);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
+    it('should update a keyword and persist the changes', async () => {
+      firestore.seedDoc('keywords/keyword1', mockKeywordData);
       const updateDto: UpdateKeywordDto = {
         name: 'Updated Keyword',
         description: 'Updated Description',
@@ -158,56 +118,38 @@ describe('KeywordsService', () => {
 
       const result = await service.update('keyword1', updateDto);
 
-      expect(result).toBeDefined();
-      expect(mockFirestore.collection().doc().update).toHaveBeenCalledWith({
-        name: updateDto.name,
-        description: updateDto.description,
+      expect(result.name).toBe('Updated Keyword');
+      expect(result.description).toBe('Updated Description');
+      expect(firestore.getDoc('keywords/keyword1')).toMatchObject({
+        name: 'Updated Keyword',
+        description: 'Updated Description',
         updatedAt: expect.any(String),
       });
+      expect(mockCacheManager.del).toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if keyword not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      const mockDoc = {
-        exists: false,
-        data: () => null,
-      };
-      mockFirestore.collection().doc().get.mockResolvedValue(mockDoc);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
       const updateDto: UpdateKeywordDto = {
         name: 'Updated Keyword',
         description: 'Updated Description',
       };
 
-      await expect(service.update('nonexistent', updateDto)).rejects.toThrow(
-        new Error('Keyword not found'),
-      );
+      await expect(service.update('nonexistent', updateDto)).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('delete', () => {
-    it('should delete a keyword', async () => {
-      const mockFirestore = createFirestoreMock(mockKeyword);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
+    it('should delete a keyword from Firestore', async () => {
+      firestore.seedDoc('keywords/keyword1', mockKeywordData);
 
       await service.delete('keyword1');
 
-      expect(mockFirestore.collection().doc().delete).toHaveBeenCalled();
+      expect(firestore.getDoc('keywords/keyword1')).toBeUndefined();
+      expect(mockCacheManager.del).toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if keyword not found', async () => {
-      const mockFirestore = createFirestoreMock();
-      const mockDoc = {
-        exists: false,
-        data: () => null,
-      };
-      mockFirestore.collection().doc().get.mockResolvedValue(mockDoc);
-      mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
-
-      await expect(service.delete('nonexistent')).rejects.toThrow(
-        new Error('Keyword not found'),
-      );
+      await expect(service.delete('nonexistent')).rejects.toThrow(NotFoundException);
     });
   });
 });

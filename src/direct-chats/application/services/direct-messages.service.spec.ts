@@ -1,41 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { DirectMessagesService } from './direct-messages.service';
 import { DirectMessage } from '../../interfaces/direct-message.interface';
-import { DirectChat } from '../../interfaces/direct-chat.interface';
 import { DirectChatsService } from './direct-chats.service';
-import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
+import { InMemoryFirestore } from '../../../firebase/testing/in-memory-firestore';
+import { createFirebaseServiceMock } from '../../../firebase/testing/create-firebase-service-mock';
 
 describe('DirectMessagesService', () => {
   let service: DirectMessagesService;
-  let mockMessageDoc: {
-    get: jest.Mock;
-    set: jest.Mock;
-    update: jest.Mock;
-    delete: jest.Mock;
-  };
-  let mockMessagesQuery: {
-    orderBy: jest.Mock;
-    get: jest.Mock;
-  };
-  let mockMessagesCollection: {
-    doc: jest.Mock;
-    orderBy: jest.Mock;
-    get: jest.Mock;
-  };
-  let mockChatDoc: {
-    collection: jest.Mock;
-  };
-  let mockChatCollection: {
-    doc: jest.Mock;
-  };
-  let mockFirestore: {
-    collection: jest.Mock;
-    batch: jest.Mock;
-  };
-  let mockFirebaseService: { getFirestore: jest.Mock };
-  let directChatsService: jest.Mocked<DirectChatsService>;
+  let firestore: InMemoryFirestore;
 
   const mockDirectChatsService = {
     validateChatAccess: jest.fn(),
@@ -46,103 +21,55 @@ describe('DirectMessagesService', () => {
     notifyUser: jest.fn().mockResolvedValue(undefined),
   };
 
-  const mockActiveChat = ({
+  const mockActiveChat = {
     id: 'chat-1',
     creatorId: 'user-1',
     invitedUserId: 'user-2',
     creatorConfirmed: true,
     invitedConfirmed: true,
     status: 'active',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  });
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
 
-  const mockPendingChat = ({
+  const mockPendingChat = {
     id: 'chat-2',
     creatorId: 'user-1',
     invitedUserId: 'user-2',
     creatorConfirmed: true,
     invitedConfirmed: false,
     status: 'pending',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  });
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
 
-  const mockMessage = ({
+  const mockMessage: DirectMessage = {
     id: 'message-1',
     chatId: 'chat-1',
     senderId: 'user-1',
     senderName: 'Test User',
     content: 'Hello!',
     isEditable: false,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  });
+    createdAt: '2026-01-01T10:00:00.000Z',
+    updatedAt: '2026-01-01T10:00:00.000Z',
+  };
 
-  const messageToFirestoreData = (message: DirectMessage): Record<string, unknown> => {
+  const seedMessage = (message: DirectMessage): void => {
     const { id, ...data } = message;
-    return data;
-  };
-
-  const configureFindMessageById = (message: DirectMessage | null): void => {
-    mockMessageDoc.get.mockResolvedValue({
-      exists: message !== null,
-      id: message?.id ?? 'unknown',
-      data: () => (message ? messageToFirestoreData(message) : undefined),
-    });
-  };
-
-  const configureFindByChatId = (messages: DirectMessage[]): void => {
-    mockMessagesQuery.get.mockResolvedValue({
-      docs: messages.map(message => ({
-        id: message.id,
-        data: () => messageToFirestoreData(message),
-      })),
-    });
+    firestore.seedDoc(`direct_chats/${message.chatId}/messages/${id}`, data);
   };
 
   beforeEach(async () => {
-    mockMessageDoc = {
-      get: jest.fn().mockResolvedValue({ exists: false, id: 'unknown', data: () => undefined }),
-      set: jest.fn().mockResolvedValue(undefined),
-      update: jest.fn().mockResolvedValue(undefined),
-      delete: jest.fn().mockResolvedValue(undefined),
-    };
-    mockMessagesQuery = {
-      orderBy: jest.fn().mockReturnThis(),
-      get: jest.fn().mockResolvedValue({ docs: [] }),
-    };
-    mockMessagesCollection = {
-      doc: jest.fn().mockReturnValue(mockMessageDoc),
-      orderBy: jest.fn().mockReturnValue(mockMessagesQuery),
-      get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
-    };
-    mockChatDoc = {
-      collection: jest.fn().mockReturnValue(mockMessagesCollection),
-    };
-    mockChatCollection = {
-      doc: jest.fn().mockReturnValue(mockChatDoc),
-    };
-    mockFirestore = {
-      collection: jest.fn().mockReturnValue(mockChatCollection),
-      batch: jest.fn().mockReturnValue({
-        delete: jest.fn(),
-        commit: jest.fn().mockResolvedValue(undefined),
-      }),
-    };
-    mockFirebaseService = {
-      getFirestore: jest.fn().mockReturnValue(mockFirestore),
-    };
+    firestore = new InMemoryFirestore();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DirectMessagesService,
-        { provide: FirebaseService, useValue: mockFirebaseService },
+        { provide: FirebaseService, useValue: createFirebaseServiceMock(firestore) },
         { provide: DirectChatsService, useValue: mockDirectChatsService },
         { provide: NotificationService, useValue: mockNotificationService },
       ],
     }).compile();
     service = await module.resolve(DirectMessagesService);
-    directChatsService = module.get(DirectChatsService);
   });
 
   afterEach(() => {
@@ -150,7 +77,7 @@ describe('DirectMessagesService', () => {
   });
 
   describe('createMessage', () => {
-    it('should create a new message in active chat', async () => {
+    it('should create a new message in active chat and persist it in the subcollection', async () => {
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
       mockDirectChatsService.updateLastMessage.mockResolvedValue(undefined);
 
@@ -158,11 +85,13 @@ describe('DirectMessagesService', () => {
         content: 'Hello!',
       });
 
-      expect(result).toBeDefined();
       expect(result.senderId).toBe('user-1');
       expect(result.senderName).toBe('Test User');
       expect(result.content).toBe('Hello!');
-      expect(mockMessageDoc.set).toHaveBeenCalled();
+      expect(firestore.getDoc(`direct_chats/chat-1/messages/${result.id}`)).toMatchObject({
+        senderId: 'user-1',
+        content: 'Hello!',
+      });
       expect(mockDirectChatsService.updateLastMessage).toHaveBeenCalled();
     });
 
@@ -176,45 +105,55 @@ describe('DirectMessagesService', () => {
   });
 
   describe('getMessages', () => {
-    it('should return all messages for a chat with isEditable flag', async () => {
+    it('should return messages ordered by createdAt with isEditable flag and converted Timestamps', async () => {
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindByChatId([mockMessage]);
+      firestore.seedDoc('direct_chats/chat-1/messages/message-2', {
+        chatId: 'chat-1',
+        senderId: 'user-2',
+        senderName: 'Other User',
+        content: 'Second',
+        isEditable: false,
+        createdAt: new Date('2026-01-01T12:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T12:00:00.000Z'),
+      });
+      firestore.seedDoc('direct_chats/chat-1/messages/message-1', {
+        chatId: 'chat-1',
+        senderId: 'user-1',
+        senderName: 'Test User',
+        content: 'First',
+        isEditable: false,
+        createdAt: new Date('2026-01-01T10:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T10:00:00.000Z'),
+      });
 
       const result = await service.getMessages('user-1', 'chat-1');
 
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('message-1');
+      expect(result.map((message) => message.id)).toEqual(['message-1', 'message-2']);
       expect(result[0].isEditable).toBe(true);
-    });
-
-    it('should set isEditable to false for other users messages', async () => {
-      mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindByChatId([mockMessage]);
-
-      const result = await service.getMessages('user-2', 'chat-1');
-
-      expect(result[0].isEditable).toBe(false);
+      expect(result[0].createdAt).toBe('2026-01-01T10:00:00.000Z');
+      expect(result[1].isEditable).toBe(false);
     });
   });
 
   describe('updateMessage', () => {
-    it('should update own message', async () => {
+    it('should update own message and persist changes', async () => {
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindMessageById(mockMessage);
+      seedMessage(mockMessage);
 
       const result = await service.updateMessage('user-1', 'chat-1', 'message-1', {
         content: 'Updated content',
       });
 
-      expect(result).toBeDefined();
       expect(result.content).toBe('Updated content');
       expect(result.editedAt).toBeDefined();
-      expect(mockMessageDoc.update).toHaveBeenCalled();
+      expect(firestore.getDoc('direct_chats/chat-1/messages/message-1')).toMatchObject({
+        content: 'Updated content',
+        editedAt: expect.any(String),
+      });
     });
 
     it('should throw NotFoundException when message not found', async () => {
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindMessageById(null);
 
       await expect(
         service.updateMessage('user-1', 'chat-1', 'nonexistent', { content: 'Updated' }),
@@ -223,7 +162,7 @@ describe('DirectMessagesService', () => {
 
     it('should throw ForbiddenException when trying to edit others message', async () => {
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindMessageById(mockMessage);
+      seedMessage(mockMessage);
 
       await expect(
         service.updateMessage('user-2', 'chat-1', 'message-1', { content: 'Updated' }),
@@ -232,46 +171,54 @@ describe('DirectMessagesService', () => {
   });
 
   describe('deleteMessage', () => {
-    it('should delete own message', async () => {
+    it('should delete own message from the subcollection', async () => {
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindMessageById(mockMessage);
+      seedMessage(mockMessage);
 
       await service.deleteMessage('user-1', 'chat-1', 'message-1');
 
-      expect(mockMessageDoc.delete).toHaveBeenCalled();
+      expect(firestore.getDoc('direct_chats/chat-1/messages/message-1')).toBeUndefined();
     });
 
     it('should throw ForbiddenException when trying to delete others message', async () => {
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindMessageById(mockMessage);
+      seedMessage(mockMessage);
 
-      await expect(
-        service.deleteMessage('user-2', 'chat-1', 'message-1'),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.deleteMessage('user-2', 'chat-1', 'message-1')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+  });
+
+  describe('deleteAllMessagesByChatId', () => {
+    it('should batch-delete all messages in the chat subcollection', async () => {
+      seedMessage(mockMessage);
+      seedMessage({ ...mockMessage, id: 'message-2', content: 'Second' });
+
+      await service.deleteAllMessagesByChatId('chat-1');
+
+      expect(firestore.getCollection('direct_chats/chat-1/messages')).toEqual({});
     });
   });
 
   describe('updateReaction', () => {
     it('should add a reaction to a message', async () => {
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindMessageById(mockMessage);
+      seedMessage(mockMessage);
 
       const result = await service.updateReaction('user-2', 'chat-1', 'message-1', {
         type: '👍',
       });
 
-      expect(result).toBeDefined();
       expect(result.reactions).toContainEqual({ userId: 'user-2', type: '👍' });
-      expect(mockMessageDoc.update).toHaveBeenCalled();
+      expect(firestore.getDoc('direct_chats/chat-1/messages/message-1')?.reactions).toEqual([
+        { userId: 'user-2', type: '👍' },
+      ]);
     });
 
     it('should remove existing reaction when same reaction is sent', async () => {
-      const messageWithReaction = ({
-        ...mockMessage,
-        reactions: [{ userId: 'user-2', type: '👍' }],
-      });
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindMessageById(messageWithReaction);
+      seedMessage({ ...mockMessage, reactions: [{ userId: 'user-2', type: '👍' }] });
 
       const result = await service.updateReaction('user-2', 'chat-1', 'message-1', {
         type: '👍',
@@ -281,19 +228,14 @@ describe('DirectMessagesService', () => {
     });
 
     it('should replace existing reaction with new one', async () => {
-      const messageWithReaction = ({
-        ...mockMessage,
-        reactions: [{ userId: 'user-2', type: '👍' }],
-      });
       mockDirectChatsService.validateChatAccess.mockResolvedValue(mockActiveChat);
-      configureFindMessageById(messageWithReaction);
+      seedMessage({ ...mockMessage, reactions: [{ userId: 'user-2', type: '👍' }] });
 
       const result = await service.updateReaction('user-2', 'chat-1', 'message-1', {
         type: '❤️',
       });
 
-      expect(result.reactions).toHaveLength(1);
-      expect(result.reactions).toContainEqual({ userId: 'user-2', type: '❤️' });
+      expect(result.reactions).toEqual([{ userId: 'user-2', type: '❤️' }]);
     });
   });
 });

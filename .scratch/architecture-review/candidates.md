@@ -8,6 +8,7 @@ Surfaced by `/improve-codebase-architecture` (2026-11-26).
 3. **Merge Events list query into Events** (`Strong`) — committed in `e71bfeb`
 4. **Fold Curated Spot ratings into Curated Spot** (`Worth exploring`) — committed in `cdb5568`
 5. **Flatten Pass Stats into one module** (`Worth exploring`) — done
+6. **Add an in-memory Firestore adapter for tests** (`Worth exploring`) — done
 
 ## Remaining
-6. **Add an in-memory Firestore adapter for tests** (`Worth exploring`)
+_None — all candidates from the 2026-11-26 architecture review are complete._
