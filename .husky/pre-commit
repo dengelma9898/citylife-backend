@@ -1,6 +1,14 @@
+ADDED_TS=$(git diff --cached --name-only --diff-filter=A -- '*.ts')
+MODIFIED_TS=$(git diff --cached --name-only --diff-filter=CM -- '*.ts')
 STAGED_TS=$(git diff --cached --name-only --diff-filter=ACM -- '*.ts')
+if [ -n "$ADDED_TS" ]; then
+  npx eslint --max-warnings 0 --no-warn-ignored $ADDED_TS
+fi
+if [ -n "$MODIFIED_TS" ]; then
+  npx eslint --no-warn-ignored $MODIFIED_TS
+fi
 if [ -n "$STAGED_TS" ]; then
-  npx eslint --no-warn-ignored $STAGED_TS
   npx prettier --list-different --log-level warn $STAGED_TS
 fi
 npx tsc --noEmit
+npx tsc -p tsconfig.build.json --noEmit

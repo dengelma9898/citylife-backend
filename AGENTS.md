@@ -9,10 +9,6 @@
 
 Local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
 
-### Architecture review backlog
-
-Remaining `/improve-codebase-architecture` candidates: `.scratch/architecture-review/candidates.md`.
-
 ### Triage labels
 
 Default five canonical roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
