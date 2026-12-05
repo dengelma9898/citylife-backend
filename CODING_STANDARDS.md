@@ -1,11 +1,11 @@
 # Coding Standards — Citylife Backend
 
-Read during `/code-review`. Mechanical formatting, unused-vars, and return-type checks live in `eslint.config.js` and `.husky/pre-commit`.
+Read during `/code-review`. Mechanical checks (formatting, unused-vars, return types, `max-lines-per-function`, Firestore write wrapping) live in `eslint.config.js` and `.husky/pre-commit`.
 
 ## Architecture & NestJS
 
 - **Module boundaries**: One module per domain; keep controllers thin (routing, DTOs, parameter extraction) and delegate transformations/business logic to services or mappers.
-- **No blank lines within functions**, **short single-purpose functions (< 20 lines)**, **complete words over abbreviations**, and **one primary export per file** for classes/services/controllers (co-located helper types/parsers in `*.interface.ts` and metadata key + decorator pairs in `*.decorator.ts` are fine).
+- **No blank lines within functions**, **single-purpose functions**, **complete words over abbreviations**, and **one primary export per file** for classes/services/controllers (co-located helper types/parsers in `*.interface.ts` and metadata key + decorator pairs in `*.decorator.ts` are fine).
 - **JSDoc** on public classes and methods.
 
 ## Auth & Security
@@ -27,8 +27,8 @@ Read during `/code-review`. Mechanical formatting, unused-vars, and return-type 
 
 ## Caching & Persistence
 
-- Read-heavy endpoints must use `CACHE_MANAGER` (`@nestjs/cache-manager`), invalidate on writes, log cache hit/miss at debug level, and test hit/miss/invalidation.
-- Always run `toFirestoreData` / `removeUndefined` before writing to Firestore and convert Firestore `Timestamp`s on read.
+- Shared/public read-heavy endpoints (lists, catalogs, settings) must use `CACHE_MANAGER` (`@nestjs/cache-manager`), invalidate on writes, log cache hit/miss at debug level, and test hit/miss/invalidation.
+- Convert Firestore `Timestamp`s on read.
 - List enrichment: batch user lookups via `UsersService.getUserProfilesByIds()` rather than N+1 `getUserProfile()` calls.
 
 ## Testing & Docs

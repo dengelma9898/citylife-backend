@@ -66,7 +66,8 @@ module.exports = [
         },
       ],
       '@typescript-eslint/no-require-imports': 'warn',
-      'no-undef': 'warn',
+      // Handled by tsc --noEmit (supports TS global namespaces without false positives)
+      'no-undef': 'off',
       'max-lines-per-function': ['warn', { max: 20, skipBlankLines: true, skipComments: true }],
       'no-restricted-syntax': [
         'warn',
