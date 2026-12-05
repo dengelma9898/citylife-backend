@@ -2,7 +2,7 @@
 
 ### Coding standards & tests
 
-- Before committing code changes, run `/code-review` against `HEAD` (review standards: `CODING_STANDARDS.md`).
+- Before committing (even when asked to commit/push directly), run the `code-review` skill against `HEAD` (standards: `CODING_STANDARDS.md`) and `npm run check`.
 - Run Jest via `npm test -- <path>` (requires `--experimental-vm-modules`; do not invoke `npx jest` directly).
 
 ### Issue tracker

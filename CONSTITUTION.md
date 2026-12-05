@@ -1,7 +1,7 @@
 # CONSTITUTION — Citylife Backend
 > Kanonische Referenz für Architektur, Regeln, Konfiguration und API-Verträge.
 > Client-Integration, Audits und Roadmap: [`docs/app_review.html`](docs/app_review.html)
-> Coding-Standards: [`.cursorrules`](.cursorrules)
+> Coding-Standards: [`CODING_STANDARDS.md`](CODING_STANDARDS.md)
 
 ---
 
@@ -12,7 +12,7 @@
 - Ressourcen-Ownership: `req.user.uid` muss `:id` entsprechen oder Aufrufer ist `super_admin`.
 - Mutationen: explizite Guards + strikte DTOs (`ValidationPipe`: `whitelist`, `forbidNonWhitelisted`, `transform`).
 - Read-heavy Module: Caching mit Invalidierung bei Writes (siehe §3).
-- Tests sind Pflicht für neue Features (siehe `.cursorrules`).
+- Tests sind Pflicht für neue Features (siehe `CODING_STANDARDS.md`).
 
 ### Erzwungene Sicherheitsmuster (Audit 2026-07-29)
 
@@ -122,7 +122,7 @@ Kein `create`/`fromProps`/`update`/`toJSON`-Boilerplate. Updates als Plain Objec
 
 ### Caching (Pflicht für neue read-heavy Module)
 
-Siehe `.cursorrules` – globaler `CACHE_MANAGER`, TTL in §3 Konfiguration, Invalidierung bei Writes, Tests für Hit/Miss/Invalidierung.
+Siehe `CODING_STANDARDS.md` – globaler `CACHE_MANAGER`, TTL in §3 Konfiguration, Invalidierung bei Writes, Tests für Hit/Miss/Invalidierung.
 
 ---
 
@@ -178,7 +178,7 @@ Bereits im Ziel-Pattern: `events`, `news`, `keywords`, `blog-posts`, `special-po
 - Phase 09 (Repositories): `.cursor/plans/ponytail-audit-09-flatten-repositories.plan.md`
 - Phase 10 (Entities): `.cursor/plans/ponytail-audit-10-flatten-entities.plan.md`
 - Firebase-Mapper: `src/firebase/firebase-mapper.util.ts`
-- Coding-Standards: `.cursorrules`
+- Coding-Standards: `CODING_STANDARDS.md`
 
 ---
 

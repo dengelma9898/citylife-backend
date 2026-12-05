@@ -60,7 +60,10 @@ export class TaxiStandsController {
   @Put('feature-status')
   @Header('Deprecation', 'true')
   @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Aktiviert oder deaktiviert das Taxistandorte Feature', deprecated: true })
+  @ApiOperation({
+    summary: 'Aktiviert oder deaktiviert das Taxistandorte Feature',
+    deprecated: true,
+  })
   @ApiResponse({ status: 200, description: 'Feature-Status aktualisiert' })
   async setFeatureStatus(@Body() dto: SetTaxiStandsFeatureStatusDto): Promise<FeatureStatus> {
     this.logger.log(`PUT /taxi-stands/feature-status - active: ${dto.isFeatureActive}`);

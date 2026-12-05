@@ -11,22 +11,20 @@ import { BusinessUserNotificationPreferences } from '../../../users/interfaces/b
 import { mapWithConcurrency } from '../../../core/utils/concurrency.util';
 import { FCM_CLIENT, FcmClient } from '../../infrastructure/fcm/fcm-client.interface';
 
-export const DEFAULT_USER_NOTIFICATION_PREFERENCES: Record<
-  keyof NotificationPreferences,
-  boolean
-> = {
-  directMessages: false,
-  newBusinesses: false,
-  directChatRequests: false,
-  contactRequestResponses: true,
-  newEvents: true,
-  eventUpdates: true,
-  newJobOffers: false,
-  newNews: false,
-  newSurveys: false,
-  newKidsSpots: false,
-  easterEggHuntWinner: false,
-};
+export const DEFAULT_USER_NOTIFICATION_PREFERENCES: Record<keyof NotificationPreferences, boolean> =
+  {
+    directMessages: false,
+    newBusinesses: false,
+    directChatRequests: false,
+    contactRequestResponses: true,
+    newEvents: true,
+    eventUpdates: true,
+    newJobOffers: false,
+    newNews: false,
+    newSurveys: false,
+    newKidsSpots: false,
+    easterEggHuntWinner: false,
+  };
 
 export const DEFAULT_BUSINESS_NOTIFICATION_PREFERENCES: Record<
   keyof BusinessUserNotificationPreferences,
@@ -264,9 +262,7 @@ export class NotificationService {
               await this.usersService.removeFcmToken(userId, deviceId);
               this.logger.debug(`[FCM] Removed invalid token ${deviceId} for user ${userId}`);
             } catch (error: any) {
-              this.logger.error(
-                `[FCM] Error removing invalid token ${deviceId}: ${error.message}`,
-              );
+              this.logger.error(`[FCM] Error removing invalid token ${deviceId}: ${error.message}`);
             }
           }),
         );

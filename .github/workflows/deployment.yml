@@ -36,8 +36,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run linting
-        run: npm run lint
+      - name: Run checks (lint, format, typecheck)
+        run: npm run check
 
       - name: Run tests
         run: npm run test
