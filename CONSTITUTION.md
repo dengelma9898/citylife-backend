@@ -146,7 +146,7 @@ Diese Module nutzen noch `domain/`, `application/`, `infrastructure/` mit Reposi
 
 ## Ist-Zustand: Flache Module (Referenz)
 
-Bereits im Ziel-Pattern: `events`, `news`, `keywords`, `blog-posts`, `special-polls`, `users`, `event-categories`, u. a.
+Bereits im Ziel-Pattern: `events`, `news`, `keywords`, `special-polls`, `users`, `event-categories`, u. a.
 
 ---
 
