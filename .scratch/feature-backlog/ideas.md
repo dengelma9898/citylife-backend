@@ -8,6 +8,7 @@ Brainstormed on 2026-12-07 based on the current Citylife Backend codebase. Pick 
 
 - [x] **Wallet ownership check (IDOR fix)** — `src/wallet/wallet.controller.ts` (`POST /wallet/personalized/:userId`) has no `@Roles()` and does not verify `req.user.uid === userId`. Any authenticated (even anonymous) user can pass another user's ID, mutate their `customerId`/`memberSince`, and download their `.pkpass`. Violates `CODING_STANDARDS.md`.
 - [x] **Resolve orphaned `blog-posts` module** — `src/blog-posts/` exists and is listed in `CONSTITUTION.md`, but is not imported in `src/app.module.ts`. Decide whether to delete it as dead code or wire it up.
+- [ ] **Audit legacy mutation routes without `@Roles(...)`** — `src/app.module.spec.ts` (`ALLOWLISTED_MUTATION_ROUTES_WITHOUT_ROLES`) surfaced 76 existing mutation routes without `@Roles(...)` (e.g. `DELETE /business-categories/:id`, `POST /keywords`, `DELETE /news/:id`, `POST /events/import/csv`). Verify which ones need `@Roles(...)` vs. self-ownership checks and shrink the allowlist.
 
 ---
 

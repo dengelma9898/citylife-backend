@@ -5,7 +5,7 @@ if [ -n "$ADDED_TS" ]; then
   npx eslint --max-warnings 0 --no-warn-ignored $ADDED_TS
 fi
 if [ -n "$MODIFIED_TS" ]; then
-  npx eslint --no-warn-ignored $MODIFIED_TS
+  node scripts/check-modified-lint-warnings.mjs $MODIFIED_TS
 fi
 if [ -n "$STAGED_TS" ]; then
   npx prettier --list-different --log-level warn $STAGED_TS

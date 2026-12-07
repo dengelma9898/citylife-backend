@@ -126,30 +126,6 @@ Siehe `CODING_STANDARDS.md` – globaler `CACHE_MANAGER`, TTL in §3 Konfigurati
 
 ---
 
-## Ist-Zustand: DDD-Module (werden migriert)
-
-Diese Module nutzen noch `domain/`, `application/`, `infrastructure/` mit Repository-Interfaces und Entity-Klassen. Sie bleiben funktionsfähig, werden aber in Phase 09/10 auf das flache Pattern umgestellt:
-
-| Modul | Merkmale |
-|-------|----------|
-| `businesses` | Entity + Firebase-Repository |
-| `business-categories` | Entity + Firebase-Repository |
-| `direct-chats` | Mehrere Repositories, komplex |
-| `curated-spots` | Entity + mehrere Repositories |
-| `taxi-stands` | Entity + Firebase-Repository |
-| `chatrooms` | Entity + Firebase-Repository |
-| `job-offers`, `job-offer-categories` | Entity + Firebase-Repository |
-| `feature-requests`, `contact`, `legal-documents` | Entity + Firebase-Repository |
-| `app-settings`, `app-versions` | Entity + Firebase-Repository |
-| `advent-calendar`, `easter-egg-hunt` | Entity + Firebase-Repository |
-| `pass-stats` | Entity + Firebase-Repository |
-
-## Ist-Zustand: Flache Module (Referenz)
-
-Bereits im Ziel-Pattern: `events`, `news`, `keywords`, `special-polls`, `users`, `event-categories`, u. a.
-
----
-
 ## Firebase-Persistenz
 
 ### Datenkonvertierung

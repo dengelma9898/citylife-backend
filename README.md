@@ -133,6 +133,14 @@ docker buildx build --platform linux/amd64 \
   --push .
 ```
 
+## Tests & Checks
+
+```bash
+npm run check          # Lint, Prettier, TypeScript (inkl. tsconfig.build.json)
+npm test               # Jest-Suite (NestJS-Logger standardmäßig stummgeschaltet)
+TEST_LOGS=1 npm test   # Jest-Suite inkl. NestJS-Logger-Ausgaben
+```
+
 ## CI/CD (GitHub Actions)
 
 `.github/workflows/deployment.yml` läuft bei jedem Push, Pull Request und manuell per `workflow_dispatch` (der `test`-Job führt `npm run check` und `npm run test` aus). Per `concurrency` (`group: ${{ github.workflow }}-${{ github.ref }}`, `cancel-in-progress: true` – wie im Admin-FE) bricht ein neuer Run ältere laufende/ wartende Runs desselben Branches bzw. Pull Requests sofort ab; Runs anderer Branches bleiben unberührt. Bereits vor dieser Änderung gestartete, hängende Runs ggf. einmalig manuell im Actions-Tab abbrechen.
