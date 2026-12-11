@@ -7,7 +7,7 @@ description: Führt Major-Version-Updates für npm-Dependencies im Citylife-Back
 
 Führt **genau ein** Major-Update pro Skill-Aufruf durch. Alle verfügbaren Major-Updates werden in einem **Plan-Dokument** gesammelt und nacheinander abgearbeitet.
 
-Projekt: `backend/` (NestJS, npm, `package-lock.json`). Richtlinien: `.cursorrules`.
+Projekt: `backend/` (NestJS, npm, `package-lock.json`). Richtlinien: `CODING_STANDARDS.md` und `AGENTS.md`.
 
 ## Kernregeln
 
@@ -100,10 +100,12 @@ ls -1 .cursor/plans/major-updates-*-pending.plan.md 2>/dev/null
 ### Schritt 2a: Major-Updates ermitteln (nur ohne offenen pending-Plan)
 
 ```bash
-node --version   # Erwartung: v24.x
-git status --short package.json package-lock.json
-npx --yes npm-check-updates --target latest --format json
+node --version   # Erwartung: v26.x
+git status --short
+npx --yes npm-check-updates --target latest --jsonUpgraded
 ```
+
+Falls `package.json` oder `package-lock.json` bereits uncommitted geändert sind: User informieren, bevor fortgefahren wird. Falls andere Dateien geändert oder untracked sind, kurz darauf hinweisen, damit der spätere Commit nicht vermischt wird.
 
 Aus der JSON-Ausgabe **nur Major-Sprünge** aufnehmen (Major-Version der `to`-Version > Major der `from`-Version).
 
@@ -174,16 +176,15 @@ git diff --stat package.json package-lock.json
 
 Reihenfolge wie in CI:
 
-| # | Check | Befehl |
-|---|--------|--------|
-| 1 | ESLint | `npm run lint` |
-| 2 | Prettier | `npm run format:check` |
-| 3 | TypeScript | `npx tsc --noEmit` |
-| 4 | Tests | `npm run test` |
-| 5 | Build (dev) | `npm run build:dev` |
-| 6 | Build (prd) | `npm run build:prd` |
-| 7 | Reproduzierbarkeit | `npm ci` |
-| 8 | Nach `npm ci` | `npm run lint && npm run test` |
+| # | Check | Befehl | Entspricht |
+|---|--------|--------|------------|
+| 1 | Lint, Format & TypeScript | `npm run check` | CI `test`-Job (`eslint --quiet`, `format:check`, `tsc --noEmit`, `tsc -p tsconfig.build.json --noEmit`) |
+| 2 | ESLint (inkl. Warnings) | `npm run lint` | Vollständige Lint-Prüfung |
+| 3 | Tests | `npm run test` | CI `test`-Job |
+| 4 | Build (dev) | `npm run build:dev` | Nest-Build wie Docker |
+| 5 | Build (prd) | `npm run build:prd` | Produktions-Build |
+| 6 | Reproduzierbarkeit | `npm ci` | CI-Installation |
+| 7 | Nach `npm ci` | `npm run check && npm run test` | Bestätigt sauberes Lockfile |
 
 Bei fehlgeschlagenem Check → Schritt 7, danach ab dem fehlgeschlagenen Check wiederholen.
 
@@ -200,7 +201,7 @@ Bei fehlgeschlagenem Check → Schritt 7, danach ab dem fehlgeschlagenen Check w
 ```
 Fix-Loop:
 - [ ] Fehler analysieren (Log, Changelog, betroffenes Paket)
-- [ ] Fix implementieren (Code, Config, Tests — gemäß .cursorrules)
+- [ ] Fix implementieren (Code, Config, Tests — gemäß `CODING_STANDARDS.md` / `AGENTS.md`)
 - [ ] Betroffene Checks erneut ausführen
 - [ ] Alle Checks aus Schritt 6 erneut durchlaufen
 ```
@@ -248,7 +249,7 @@ Todo auf `blocked` setzen, Begründung im Plan dokumentieren.
 **Dieser Aufruf:** <paket> <from> → <to>
 
 **Validierung:**
-- [x] lint / format / tsc / test / build / npm ci
+- [x] check / lint / test / build:dev / build:prd / npm ci + `check && test`
 
 **Fixes:** …
 
@@ -268,15 +269,16 @@ Todo auf `blocked` setzen, Begründung im Plan dokumentieren.
 
 **Pflicht:** Nach Schritt 8 die Ausführung **unabhängig** von einem SubAgent prüfen lassen — auch bei `skipped`/`blocked` (dann mit Fokus auf sauberen Rollback und Plan-Eintrag). Der SubAgent kennt den Verlauf nicht und prüft ausschließlich anhand von Repo-Zustand, Plan-Datei und dieser `SKILL.md`.
 
-**Start:** Unabhängigen SubAgent starten (je nach Umgebung z. B. `invoke_subagent` mit `TypeName: "self"` oder Cursor `Task`-Tool mit `subagent_type: "generalPurpose"`, `run_in_background: false`). Der SubAgent arbeitet **read-only**: keine Dateiänderungen, kein `git commit`, keine Änderung an `package.json`/Lockfile/Plan/Skill.
+**Start:** Unabhängigen SubAgent starten (je nach Umgebung z. B. `invoke_subagent` mit `TypeName: "self"` oder Cursor `Task`-Tool mit `subagent_type: "generalPurpose"`, `run_in_background: false`). Der SubAgent ändert **keine getrackten Repo-Dateien** (kein Edit, kein `git commit`, keine Änderung an `package.json`/Lockfile/Plan/Skill); `npm ci` und Builds sind zur Verifikation erlaubt.
 
 **Prompt-Vorlage** (Platzhalter in `<…>` füllen):
 
 ```
 Verifiziere die Ausführung des Skills `.agents/skills/backend-update-major/SKILL.md` im Repo `backend/`.
-Lies zuerst die SKILL.md. Ändere keine Dateien.
+Lies zuerst die SKILL.md. Ändere keine getrackten Repo-Dateien (`npm ci` und Builds zur Verifikation sind erlaubt).
 
 Kontext aus der Ausführung:
+- Ausgangszustand (HEAD vor Start): <git log -1 --oneline>
 - Plan-Datei: <Pfad>
 - Bearbeitetes Paket: <paket> <from> → <to>
 - Ergebnis laut Agent: <completed | skipped | blocked>
@@ -285,11 +287,11 @@ Kontext aus der Ausführung:
 Prüfe:
 1. Genau ein Primary-Paket: `git diff package.json` zeigt nur das geplante Paket (plus direkte Peer-Abhängigkeiten desselben Scopes); keine unerwarteten Major-Sprünge anderer Pakete.
 2. Plan-Konsistenz: Es existiert genau ein Plan für den aktuellen Zyklus; Dateiname-Status (`pending`/`completed`) und Frontmatter `status` stimmen überein und passen zu den Todos (alle `completed`/`skipped` ⇒ `completed`, sonst `pending`); genau das bearbeitete Todo wurde geändert, `updated`-Datum ist gesetzt; Fixes/Blocker-Begründung stehen im Plan-Body.
-3. Bei `completed`: Alle Checks aus Schritt 6 laufen jetzt grün: `npm run lint`, `npm run format:check`, `npx tsc --noEmit`, `npm run test`, `npm run build:dev`, `npm run build:prd`.
+3. Bei `completed`: Alle Checks aus Schritt 6 laufen jetzt grün: `npm run check`, `npm run lint`, `npm run test`, `npm run build:dev`, `npm run build:prd`; danach `npm ci` und erneut `npm run check && npm run test`.
 4. Bei `skipped`/`blocked`: `package.json` und `package-lock.json` entsprechen wieder dem Ausgangszustand (`git diff --stat` ohne Dependency-Änderung).
 5. `package.json` und `package-lock.json` sind konsistent (`npm ls --depth=0` ohne ERR/missing).
-6. Fixes sind minimal und zielgerichtet, regelkonform zu `.cursorrules`; bei Verhaltensänderungen existieren Tests.
-7. Kein Auto-Commit erfolgt (`git log -1` unverändert) und keine unerwarteten Dateien (`git status --short`).
+6. Fixes sind minimal und zielgerichtet, regelkonform zu `CODING_STANDARDS.md` / `AGENTS.md`; bei Verhaltensänderungen existieren Tests.
+7. Kein Auto-Commit erfolgt (`git log -1` unverändert gegenüber Ausgangszustand) und keine unerwarteten Dateien (`git status --short`).
 8. Wurde jeder Workflow-Schritt der SKILL.md eingehalten bzw. begründet übersprungen (insb. Changelog-Recherche in Plan-Body dokumentiert)?
 
 Optimierungen für den Skill selbst: Nenne nur konkrete, belegte Verbesserungen (veraltete Befehle, fehlende oder überflüssige Checks, Widersprüche, unklare Formulierungen, wiederkehrende Fix-Muster aus dieser Ausführung, Abweichungen zwischen Skill und tatsächlichem `package.json`/CI). Keine spekulativen Vorschläge.
@@ -337,6 +339,6 @@ Antwortformat (Markdown, deutsch):
 
 ## Referenzen
 
-- CI-Checks: `.github/workflows/deployment.yml`
-- Qualitätsmatrix: `BACKEND-OPTIMIERUNGSVORSCHLAEGE.md`
-- Coding-Standards: `.cursorrules`
+- CI-Checks: `.github/workflows/deployment.yml` (`npm ci`, `npm run check`, `npm run test`)
+- Lokale Qualitätsmatrix: `BACKEND-OPTIMIERUNGSVORSCHLAEGE.md`
+- Coding-Standards & Workflow: `CODING_STANDARDS.md`, `AGENTS.md`
