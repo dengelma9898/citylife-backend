@@ -30,7 +30,7 @@ Vollständiges Inventar: [docs/app_review.html](../../../docs/app_review.html) (
 
 | Einstellung | Wert |
 |-------------|------|
-| Skript (Repo) | `.cursor/skills/vps-maintenance/scripts/check-backend-health.sh` |
+| Skript (Repo) | `.agents/skills/vps-maintenance/scripts/check-backend-health.sh` |
 | Skript (VPS) | `/opt/nuernbergspots/scripts/check-backend-health.sh` |
 | Cron | `*/5 * * * *` |
 | Log | `/var/log/nuernbergspots-health.log` |

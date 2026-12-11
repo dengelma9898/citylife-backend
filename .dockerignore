@@ -3,6 +3,7 @@ dist
 coverage
 .git
 .github
+.agents
 .cursor
 .husky
 docs

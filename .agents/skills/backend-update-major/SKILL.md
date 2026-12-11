@@ -268,12 +268,12 @@ Todo auf `blocked` setzen, Begründung im Plan dokumentieren.
 
 **Pflicht:** Nach Schritt 8 die Ausführung **unabhängig** von einem SubAgent prüfen lassen — auch bei `skipped`/`blocked` (dann mit Fokus auf sauberen Rollback und Plan-Eintrag). Der SubAgent kennt den Verlauf nicht und prüft ausschließlich anhand von Repo-Zustand, Plan-Datei und dieser `SKILL.md`.
 
-**Start:** `Task`-Tool mit `subagent_type: "generalPurpose"`, `run_in_background: false`. Der SubAgent arbeitet **read-only**: keine Dateiänderungen, kein `git commit`, keine Änderung an `package.json`/Lockfile/Plan/Skill.
+**Start:** Unabhängigen SubAgent starten (je nach Umgebung z. B. `invoke_subagent` mit `TypeName: "self"` oder Cursor `Task`-Tool mit `subagent_type: "generalPurpose"`, `run_in_background: false`). Der SubAgent arbeitet **read-only**: keine Dateiänderungen, kein `git commit`, keine Änderung an `package.json`/Lockfile/Plan/Skill.
 
 **Prompt-Vorlage** (Platzhalter in `<…>` füllen):
 
 ```
-Verifiziere die Ausführung des Skills `.cursor/skills/backend-update-major/SKILL.md` im Repo `backend/`.
+Verifiziere die Ausführung des Skills `.agents/skills/backend-update-major/SKILL.md` im Repo `backend/`.
 Lies zuerst die SKILL.md. Ändere keine Dateien.
 
 Kontext aus der Ausführung:

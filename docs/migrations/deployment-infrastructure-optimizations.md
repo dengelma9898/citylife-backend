@@ -22,8 +22,8 @@ Dieses Dokument priorisiert Maßnahmen, verweist auf bestehende Migrations-Docs 
 - `CONSTITUTION.md` §3 (Caching, Health-Checks, Redis-Option)
 - `docs/migrations/fcm-multicast-batching.md`
 - `docs/migrations/events-server-side-queries.md`
-- `.cursor/skills/vps-maintenance/scripts/nuernbergspots.de.nginx`
-- `.cursor/skills/vps-maintenance/scripts/verify-vps.sh`
+- `.agents/skills/vps-maintenance/scripts/nuernbergspots.de.nginx`
+- `.agents/skills/vps-maintenance/scripts/verify-vps.sh`
 
 ---
 
@@ -242,7 +242,7 @@ docker stop … && docker rm … && docker run …
 **Betroffene Dateien:**
 
 - `.github/workflows/deployment.yml`
-- `.cursor/skills/vps-maintenance/scripts/nuernbergspots.de.nginx`
+- `.agents/skills/vps-maintenance/scripts/nuernbergspots.de.nginx`
 
 **Aufwand:** Mittel | **Impact:** Verfügbarkeit
 
@@ -338,7 +338,7 @@ Bei Umsetzung einer Maßnahme aus diesem Dokument:
 | `docs/migrations/events-server-side-queries.md` | Firestore-Queries statt In-Memory-Event-Liste |
 | `CONSTITUTION.md` §3 | Cache, Health, Rate-Limiting, Redis-Option |
 | `docs/app_review.html` | VPS-Inventar, Client-Integration, Audits |
-| `.cursor/skills/vps-maintenance/SKILL.md` | VPS-Wartung und Post-Reboot-Verifikation |
+| `.agents/skills/vps-maintenance/SKILL.md` | VPS-Wartung und Post-Reboot-Verifikation |
 
 ---
 

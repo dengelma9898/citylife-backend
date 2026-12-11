@@ -151,12 +151,12 @@ Nur wenn: Fix unvertretbar aufwendig, externes Blocker-Problem, oder User forder
 
 **Pflicht:** Nach Schritt 6 (und nur wenn alle Checks grün sind oder ein Rollback erfolgt ist) die Ausführung **unabhängig** von einem SubAgent prüfen lassen. Der SubAgent kennt den Verlauf nicht und prüft ausschließlich anhand von Repo-Zustand und dieser `SKILL.md`.
 
-**Start:** `Task`-Tool mit `subagent_type: "generalPurpose"`, `run_in_background: false`. Der SubAgent arbeitet **read-only**: keine Dateiänderungen, kein `git commit`, keine Änderung an `package.json`/Lockfile/Skill.
+**Start:** Unabhängigen SubAgent starten (je nach Umgebung z. B. `invoke_subagent` mit `TypeName: "self"` oder Cursor `Task`-Tool mit `subagent_type: "generalPurpose"`, `run_in_background: false`). Der SubAgent arbeitet **read-only**: keine Dateiänderungen, kein `git commit`, keine Änderung an `package.json`/Lockfile/Skill.
 
 **Prompt-Vorlage** (Platzhalter in `<…>` füllen):
 
 ```
-Verifiziere die Ausführung des Skills `.cursor/skills/backend-update-minor-patch/SKILL.md` im Repo `backend/`.
+Verifiziere die Ausführung des Skills `.agents/skills/backend-update-minor-patch/SKILL.md` im Repo `backend/`.
 Lies zuerst die SKILL.md. Ändere keine Dateien.
 
 Kontext aus der Ausführung:

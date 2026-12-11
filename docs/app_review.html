@@ -600,7 +600,7 @@ CI/CD: GitHub Actions (.github/workflows/deployment.yml)
   <div id="quickwins" class="sub-tab-content">
     <h2>Quick Wins – hoher Nutzen, geringer Aufwand</h2>
     <p style="color: var(--text-muted); margin-bottom: 25px;">
-      Maßnahmen, die <strong>ohne Plattformwechsel</strong> den größten Hebel bieten. Referenz: <a href="#vps" style="color: var(--accent-primary);">../CONSTITUTION.md</a>, <a href="../.cursor/skills/vps-maintenance/SKILL.md" style="color: var(--accent-primary);">.cursor/skills/vps-maintenance/</a>
+      Maßnahmen, die <strong>ohne Plattformwechsel</strong> den größten Hebel bieten. Referenz: <a href="#vps" style="color: var(--accent-primary);">../CONSTITUTION.md</a>, <a href="../.agents/skills/vps-maintenance/SKILL.md" style="color: var(--accent-primary);">.agents/skills/vps-maintenance/</a>
     </p>
 
     <div class="grid-2">
@@ -1168,7 +1168,7 @@ CI/CD: GitHub Actions (.github/workflows/deployment.yml)
       <li><a href="#roadmap">../CONSTITUTION.md</a> – Docker-Optimierung (Multi-Stage), Performance</li>
       <li><a href="../README.md">README.md</a> – Docker Build, Deploy-Befehle, Umgebungsvariablen</li>
       <li><a href="../.github/workflows/deployment.yml">.github/workflows/deployment.yml</a> – CI/CD Pipeline</li>
-      <li><a href="../.cursor/skills/vps-maintenance/SKILL.md">.cursor/skills/vps-maintenance/</a> – VPS-Wartung, Verifikation</li>
+      <li><a href="../.agents/skills/vps-maintenance/SKILL.md">.agents/skills/vps-maintenance/</a> – VPS-Wartung, Verifikation</li>
       <li><a href="../CONSTITUTION.md#51-bootstrap">../CONSTITUTION.md</a> – Bootstrap-Endpoint (Smoke-Test-Kandidat)</li>
       <li><a href="#audit">Security Audit (dieses Dokument)</a> – Security & Architektur-Audit</li>
     </ul>
@@ -1288,7 +1288,7 @@ CI/CD: GitHub Actions (.github/workflows/deployment.yml)
 
 <li><strong>Version:</strong> nginx/1.24.0 (Ubuntu)</li>
 <li><strong>Config:</strong> <code>/etc/nginx/sites-available/nuernbergspots.de</code></li>
-<li><strong>Repo-Referenz:</strong> <code>.cursor/skills/vps-maintenance/scripts/nuernbergspots.de.nginx</code></li>
+<li><strong>Repo-Referenz:</strong> <code>.agents/skills/vps-maintenance/scripts/nuernbergspots.de.nginx</code></li>
 <li><strong>Backup auf Server:</strong> <code>nuernbergspots.de.bak-*</code> im selben Verzeichnis</li>
 <li><strong>Domain:</strong> <code>nuernbergspots.de</code>, <code>www.nuernbergspots.de</code></li>
 <li><strong>Root <code>/</code>:</strong> Redirect nach <code>/dev/</code></li>
@@ -1378,7 +1378,7 @@ fail2ban-client status sshd
 # Verifikation (lokal aus backend/)
 eval &quot;$(grep '^export IONOS_' ~/.zshrc)&quot;
 sshpass -p &quot;$IONOS_PWD&quot; ssh &quot;${IONOS_USER}@${IONOS_IP}&quot; 'bash -s' \
-  &lt; .cursor/skills/vps-maintenance/scripts/verify-vps.sh
+  &lt; .agents/skills/vps-maintenance/scripts/verify-vps.sh
 </code></pre>
 </div>
   </div>

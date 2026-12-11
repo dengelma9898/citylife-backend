@@ -48,7 +48,7 @@ Remote-Verifikation **vor** Änderungen:
 
 ```bash
 eval "$(grep '^export IONOS_' ~/.zshrc)"
-sshpass -p "$IONOS_PWD" ssh "${IONOS_USER}@${IONOS_IP}" 'bash -s' < .cursor/skills/vps-maintenance/scripts/verify-vps.sh
+sshpass -p "$IONOS_PWD" ssh "${IONOS_USER}@${IONOS_IP}" 'bash -s' < .agents/skills/vps-maintenance/scripts/verify-vps.sh
 ```
 
 Baseline lokal notieren: Uptime, ausstehende Updates (`apt list --upgradable | wc -l`), Container-Status.
@@ -119,7 +119,7 @@ Danach 30–60 s warten, bis Docker-Container gestartet sind (`unless-stopped`).
 
 ```bash
 eval "$(grep '^export IONOS_' ~/.zshrc)"
-sshpass -p "$IONOS_PWD" ssh "${IONOS_USER}@${IONOS_IP}" 'bash -s' < .cursor/skills/vps-maintenance/scripts/verify-vps.sh
+sshpass -p "$IONOS_PWD" ssh "${IONOS_USER}@${IONOS_IP}" 'bash -s' < .agents/skills/vps-maintenance/scripts/verify-vps.sh
 ```
 
 **Alle Checks müssen PASS sein.** Bei FAIL: Diagnose (siehe [reference.md](reference.md) → Fehlerbehebung).
@@ -183,7 +183,7 @@ eval "$(grep '^export IONOS_' ~/.zshrc)"
 sshpass -p "$IONOS_PWD" ssh "${IONOS_USER}@${IONOS_IP}" 'bash -s' <<'REMOTE'
 mkdir -p /opt/nuernbergspots/scripts
 REMOTE
-sshpass -p "$IONOS_PWD" scp .cursor/skills/vps-maintenance/scripts/check-backend-health.sh \
+sshpass -p "$IONOS_PWD" scp .agents/skills/vps-maintenance/scripts/check-backend-health.sh \
   "${IONOS_USER}@${IONOS_IP}:/opt/nuernbergspots/scripts/check-backend-health.sh"
 sshpass -p "$IONOS_PWD" ssh "${IONOS_USER}@${IONOS_IP}" \
   'chmod +x /opt/nuernbergspots/scripts/check-backend-health.sh && touch /var/log/nuernbergspots-health.log'
