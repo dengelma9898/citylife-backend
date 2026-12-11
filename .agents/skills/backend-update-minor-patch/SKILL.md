@@ -7,7 +7,7 @@ description: Updates all npm dependencies and devDependencies to latest minor/pa
 
 Aktualisiert **alle** npm-Abhängigkeiten (`dependencies` + `devDependencies`) auf einmal — nur **Minor** und **Patch**, **keine Major-Updates**.
 
-Projekt: `backend/` (NestJS, npm, `package-lock.json`). Richtlinien: `.cursorrules`.
+Projekt: `backend/` (NestJS, npm, `package-lock.json`). Richtlinien: `CODING_STANDARDS.md` und `AGENTS.md`.
 
 ## Voraussetzungen
 
@@ -73,28 +73,26 @@ Reihenfolge wie in CI und `BACKEND-OPTIMIERUNGSVORSCHLAEGE.md`:
 
 | # | Check | Befehl | Entspricht |
 |---|--------|--------|------------|
-| 1 | ESLint | `npm run lint` | CI `test`-Job, Husky pre-commit |
-| 2 | Prettier | `npm run format:check` | Husky pre-commit |
-| 3 | TypeScript | `npx tsc --noEmit` | Lokale Qualitätsprüfung |
-| 4 | Tests | `npm run test` | CI `test`-Job |
-| 5 | Build (dev) | `npm run build:dev` | Nest-Build wie Docker |
-| 6 | Build (prd) | `npm run build:prd` | Produktions-Build |
-| 7 | Reproduzierbarkeit | `npm ci` | CI-Installation |
+| 1 | Lint, Format & TypeScript | `npm run check` | CI `test`-Job (`eslint --quiet`, `format:check`, `tsc --noEmit`, `tsc -p tsconfig.build.json --noEmit`), Husky pre-commit |
+| 2 | ESLint (inkl. Warnings) | `npm run lint` | Vollständige Lint-Prüfung |
+| 3 | Tests | `npm run test` | CI `test`-Job |
+| 4 | Build (dev) | `npm run build:dev` | Nest-Build wie Docker |
+| 5 | Build (prd) | `npm run build:prd` | Produktions-Build |
+| 6 | Reproduzierbarkeit | `npm ci` | CI-Installation |
 
 **Ausführung:**
 
 ```bash
+npm run check
 npm run lint
-npm run format:check
-npx tsc --noEmit
 npm run test
 npm run build:dev
 npm run build:prd
 npm ci
-npm run lint && npm run test
+npm run check && npm run test
 ```
 
-Nach `npm ci` Lint + Test erneut ausführen (Schritt 7 bestätigt sauberes Lockfile).
+Nach `npm ci` `check` + `test` erneut ausführen (Schritt 6 bestätigt sauberes Lockfile).
 
 Bei **jedem** fehlgeschlagenen Check: nicht abbrechen, sondern **Schritt 5** starten und danach die Validierungen ab dem fehlgeschlagenen Check wiederholen.
 
@@ -111,7 +109,7 @@ Bei **jedem** fehlgeschlagenen Check: nicht abbrechen, sondern **Schritt 5** sta
 ```
 Fix-Loop:
 - [ ] Fehler analysieren (Log, betroffenes Paket, Breaking Change in Changelog)
-- [ ] Fix implementieren (Code, Config, Tests — gemäß .cursorrules)
+- [ ] Fix implementieren (Code, Config, Tests — gemäß `CODING_STANDARDS.md` / `AGENTS.md`)
 - [ ] Betroffene Checks erneut ausführen
 - [ ] Alle Checks aus Schritt 4 erneut durchlaufen
 ```
@@ -125,7 +123,7 @@ Fix-Loop:
 
 **Regeln für Fixes:**
 
-- `.cursorrules` einhalten (Typisierung, Tests für geändertes Verhalten, keine unrelated Refactors)
+- `CODING_STANDARDS.md` und `AGENTS.md` einhalten (Typisierung, Tests für geändertes Verhalten, keine unrelated Refactors)
 - Minimale, zielgerichtete Änderungen — nur was das Update erfordert
 - Neue oder angepasste Tests bei Verhaltensänderungen oder Regression-Fixes
 - Kein Major-Upgrade als „Fix“ — Major bleibt verboten
@@ -151,15 +149,16 @@ Nur wenn: Fix unvertretbar aufwendig, externes Blocker-Problem, oder User forder
 
 **Pflicht:** Nach Schritt 6 (und nur wenn alle Checks grün sind oder ein Rollback erfolgt ist) die Ausführung **unabhängig** von einem SubAgent prüfen lassen. Der SubAgent kennt den Verlauf nicht und prüft ausschließlich anhand von Repo-Zustand und dieser `SKILL.md`.
 
-**Start:** Unabhängigen SubAgent starten (je nach Umgebung z. B. `invoke_subagent` mit `TypeName: "self"` oder Cursor `Task`-Tool mit `subagent_type: "generalPurpose"`, `run_in_background: false`). Der SubAgent arbeitet **read-only**: keine Dateiänderungen, kein `git commit`, keine Änderung an `package.json`/Lockfile/Skill.
+**Start:** Unabhängigen SubAgent starten (je nach Umgebung z. B. `invoke_subagent` mit `TypeName: "self"` oder Cursor `Task`-Tool mit `subagent_type: "generalPurpose"`, `run_in_background: false`). Der SubAgent ändert **keine getrackten Repo-Dateien** (kein Edit, kein `git commit`, keine Änderung an `package.json`/Lockfile/Skill); `npm ci` und Builds sind zur Verifikation erlaubt.
 
 **Prompt-Vorlage** (Platzhalter in `<…>` füllen):
 
 ```
 Verifiziere die Ausführung des Skills `.agents/skills/backend-update-minor-patch/SKILL.md` im Repo `backend/`.
-Lies zuerst die SKILL.md. Ändere keine Dateien.
+Lies zuerst die SKILL.md. Ändere keine getrackten Repo-Dateien (`npm ci` und Builds zur Verifikation sind erlaubt).
 
 Kontext aus der Ausführung:
+- Ausgangszustand (HEAD vor Start): <git log -1 --oneline>
 - Geänderte Pakete: <Kurzliste oder `git diff package.json`-Ausschnitt>
 - Durchgeführte Fixes: <Liste oder "keine">
 - Ergebnis laut Agent: <alle Checks grün | Rollback | Pin von <paket>>
@@ -167,8 +166,8 @@ Kontext aus der Ausführung:
 Prüfe:
 1. Kein Major-Sprung: `git diff package.json` — alle Versionsänderungen bleiben innerhalb derselben Major-Version (Pins mit Begründung sind erlaubt).
 2. `package.json` und `package-lock.json` sind konsistent (`npm ls --depth=0` ohne ERR/missing; Lockfile-Diff plausibel).
-3. Alle Checks aus Schritt 4 laufen jetzt grün: `npm run lint`, `npm run format:check`, `npx tsc --noEmit`, `npm run test`, `npm run build:dev`, `npm run build:prd`; danach `npm ci` und erneut `npm run lint && npm run test`.
-4. Fixes sind minimal und zielgerichtet (`git diff --stat` ohne unrelated Änderungen), regelkonform zu `.cursorrules`; bei Verhaltensänderungen existieren Tests.
+3. Alle Checks aus Schritt 4 laufen jetzt grün: `npm run check`, `npm run lint`, `npm run test`, `npm run build:dev`, `npm run build:prd`; danach `npm ci` und erneut `npm run check && npm run test`.
+4. Fixes sind minimal und zielgerichtet (`git diff --stat` ohne unrelated Änderungen), regelkonform zu `CODING_STANDARDS.md` / `AGENTS.md`; bei Verhaltensänderungen existieren Tests.
 5. Kein Auto-Commit erfolgt (`git log -1` unverändert gegenüber Ausgangszustand) und keine unerwarteten Dateien (`git status --short`).
 6. Wurde jeder Workflow-Schritt der SKILL.md eingehalten bzw. begründet übersprungen?
 
@@ -211,12 +210,11 @@ Antwortformat (Markdown, deutsch):
 **Geänderte Pakete:** @nestjs/common 11.1.19 → 11.2.x, jest 30.3.0 → 30.4.x, …
 
 **Validierung:**
+- [x] check
 - [x] lint
-- [x] format:check
-- [x] tsc --noEmit
-- [x] test (63 suites)
+- [x] test (82 suites)
 - [x] build:dev / build:prd
-- [x] npm ci
+- [x] npm ci + `check && test`
 
 **Fixes:** ESLint-Regel in `users.service.ts` angepasst, Jest-Mock für `@nestjs/config` aktualisiert
 
@@ -230,6 +228,6 @@ Antwortformat (Markdown, deutsch):
 
 ## Referenzen
 
-- CI-Checks: `.github/workflows/deployment.yml` (`npm ci`, `lint`, `test`)
+- CI-Checks: `.github/workflows/deployment.yml` (`npm ci`, `npm run check`, `npm run test`)
 - Lokale Qualitätsmatrix: `BACKEND-OPTIMIERUNGSVORSCHLAEGE.md`
-- Coding-Standards: `.cursorrules`
+- Coding-Standards & Workflow: `CODING_STANDARDS.md`, `AGENTS.md`
