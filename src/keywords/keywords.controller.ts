@@ -13,6 +13,7 @@ import { KeywordsService } from './keywords.service';
 import { Keyword } from './interfaces/keyword.interface';
 import { CreateKeywordDto } from './dto/create-keyword.dto';
 import { UpdateKeywordDto } from './dto/update-keyword.dto';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 
 @Controller('keywords')
 export class KeywordsController {
@@ -21,6 +22,7 @@ export class KeywordsController {
   constructor(private readonly keywordsService: KeywordsService) {}
 
   @Get()
+  @HttpCache()
   public async getAll(): Promise<Keyword[]> {
     this.logger.log('GET /keywords');
     return this.keywordsService.getAll();

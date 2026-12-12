@@ -5,6 +5,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from './app.module';
+import { HTTP_CACHE_KEY } from './core/decorators/http-cache.decorator';
 import { IS_PUBLIC_KEY } from './core/decorators/public.decorator';
 import { ROLES_KEY } from './core/decorators/roles.decorator';
 import { FirebaseService } from './firebase/firebase.service';
@@ -101,6 +102,63 @@ const ALLOWLISTED_MUTATION_ROUTES_WITHOUT_ROLES = new Set<string>([
   'PUT /users/:id/business-profile',
 ]);
 
+/**
+ * Approved opt-in `@HttpCache()` routes (ADR-0002). Any addition or removal requires
+ * conscious review so sensitive, admin, user-private, binary, and mutation routes stay excluded.
+ */
+const APPROVED_HTTP_CACHE_ROUTES = new Set<string>([
+  'GET /app-settings',
+  'GET /bootstrap',
+  'GET /business-categories',
+  'GET /business-categories/with-keywords',
+  'GET /businesses',
+  'GET /businesses/:id',
+  'GET /christmas-markets',
+  'GET /christmas-markets/:id',
+  'GET /curated-spots',
+  'GET /curated-spots/:id',
+  'GET /curated-spots/kids',
+  'GET /curated-spots/search',
+  'GET /downtime',
+  'GET /event-categories',
+  'GET /events',
+  'GET /events/:id',
+  'GET /events/count',
+  'GET /feature-flags',
+  'GET /feature-flags/:flag',
+  'GET /keywords',
+  'GET /legal-documents/type/:type/latest',
+  'GET /news',
+  'GET /news/:id',
+  'GET /taxi-stands',
+  'GET /taxi-stands/:id',
+  'GET /taxi-stands/feature-status',
+]);
+
+const EXCLUDED_HTTP_CACHE_PREFIXES = [
+  '/health',
+  '/wallet',
+  '/direct-chats',
+  '/chatrooms',
+  '/users',
+  '/curated-spots/admin',
+];
+
+const EXCLUDED_HTTP_CACHE_EXACT_PATHS = new Set<string>([
+  '/events/export',
+  '/events/pending',
+  '/curated-spots/:id/my-user-rating',
+  '/businesses/pending-approvals/count',
+  '/users/:id/pass-stats',
+]);
+
+interface ScannedRoute {
+  method: RequestMethod;
+  path: string;
+  route: string;
+  hasHttpCache: boolean;
+}
+
 function findModuleClassNames(directory: string): string[] {
   const names: string[] = [];
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -194,6 +252,80 @@ function collectUnguardedMutationRoutes(moduleRef: TestingModule): string[] {
   return unguarded.sort();
 }
 
+function toScannedRoute(
+  handler: (...args: unknown[]) => unknown,
+  metatype: Type<unknown>,
+  controllerPath: string,
+  reflector: Reflector,
+): ScannedRoute | null {
+  const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
+  if (requestMethod === undefined) {
+    return null;
+  }
+  const methodPath = String(Reflect.getMetadata(PATH_METADATA, handler) ?? '');
+  const normalizedPath = normalizeRoutePath(controllerPath, methodPath);
+  const hasHttpCache =
+    reflector.getAllAndOverride<boolean>(HTTP_CACHE_KEY, [handler, metatype]) === true;
+  return {
+    method: requestMethod,
+    path: normalizedPath,
+    route: `${RequestMethod[requestMethod]} ${normalizedPath}`,
+    hasHttpCache,
+  };
+}
+
+function collectControllerRoutes(
+  metatype: Type<unknown>,
+  scanner: MetadataScanner,
+  reflector: Reflector,
+): ScannedRoute[] {
+  const controllerPath = String(Reflect.getMetadata(PATH_METADATA, metatype) ?? '');
+  const prototype = metatype.prototype as Record<string, unknown>;
+  const routes: ScannedRoute[] = [];
+  for (const methodName of scanner.getAllMethodNames(prototype)) {
+    const handler = prototype[methodName];
+    if (typeof handler !== 'function') {
+      continue;
+    }
+    const route = toScannedRoute(
+      handler as (...args: unknown[]) => unknown,
+      metatype,
+      controllerPath,
+      reflector,
+    );
+    if (route) {
+      routes.push(route);
+    }
+  }
+  return routes;
+}
+
+function collectAllScannedRoutes(moduleRef: TestingModule): ScannedRoute[] {
+  const container = moduleRef.get(ModulesContainer);
+  const scanner = new MetadataScanner();
+  const reflector = moduleRef.get(Reflector);
+  const routes: ScannedRoute[] = [];
+  for (const nestModule of container.values()) {
+    for (const wrapper of nestModule.controllers.values()) {
+      if (typeof wrapper.metatype === 'function') {
+        routes.push(
+          ...collectControllerRoutes(wrapper.metatype as Type<unknown>, scanner, reflector),
+        );
+      }
+    }
+  }
+  return routes;
+}
+
+function isExcludedHttpCachePath(routePath: string): boolean {
+  if (EXCLUDED_HTTP_CACHE_EXACT_PATHS.has(routePath)) {
+    return true;
+  }
+  return EXCLUDED_HTTP_CACHE_PREFIXES.some(
+    prefix => routePath === prefix || routePath.startsWith(`${prefix}/`),
+  );
+}
+
 describe('AppModule architecture checks', () => {
   let moduleRef: TestingModule;
 
@@ -243,5 +375,39 @@ describe('AppModule architecture checks', () => {
     );
     expect(unexpected).toEqual([]);
     expect(stale).toEqual([]);
+  });
+
+  it('annotates exactly the approved read-heavy GET routes with @HttpCache()', () => {
+    const cachedRoutes = collectAllScannedRoutes(moduleRef)
+      .filter(entry => entry.hasHttpCache)
+      .map(entry => entry.route)
+      .sort();
+    const unexpected = cachedRoutes.filter(route => !APPROVED_HTTP_CACHE_ROUTES.has(route));
+    const missing = Array.from(APPROVED_HTTP_CACHE_ROUTES).filter(
+      route => !cachedRoutes.includes(route),
+    );
+    expect(unexpected).toEqual([]);
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps excluded sensitive, admin, binary, and mutation routes free of @HttpCache()', () => {
+    const allRoutes = collectAllScannedRoutes(moduleRef);
+    const cachedMutations = allRoutes
+      .filter(entry => entry.hasHttpCache && MUTATION_METHODS.has(entry.method))
+      .map(entry => entry.route);
+    const cachedExcluded = allRoutes
+      .filter(entry => entry.hasHttpCache && isExcludedHttpCachePath(entry.path))
+      .map(entry => entry.route);
+    const presentExcludedPaths = new Set(allRoutes.map(entry => entry.path));
+    for (const excludedPath of EXCLUDED_HTTP_CACHE_EXACT_PATHS) {
+      expect(presentExcludedPaths.has(excludedPath)).toBe(true);
+    }
+    for (const prefix of EXCLUDED_HTTP_CACHE_PREFIXES) {
+      expect(
+        allRoutes.some(entry => entry.path === prefix || entry.path.startsWith(`${prefix}/`)),
+      ).toBe(true);
+    }
+    expect(cachedMutations).toEqual([]);
+    expect(cachedExcluded).toEqual([]);
   });
 });

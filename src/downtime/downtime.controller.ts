@@ -3,6 +3,7 @@ import { DowntimeService } from './downtime.service';
 import { SetDowntimeDto } from './dto/set-downtime.dto';
 import { RolesGuard } from '../core/guards/roles.guard';
 import { Roles } from '../core/decorators/roles.decorator';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 
 @ApiTags('downtime')
@@ -14,6 +15,7 @@ export class DowntimeController {
   constructor(private readonly downtimeService: DowntimeService) {}
 
   @Get()
+  @HttpCache()
   @Roles('user', 'admin', 'super_admin', 'business_user')
   @ApiOperation({ summary: 'Gibt den aktuellen Downtime-Status zurück' })
   @ApiResponse({

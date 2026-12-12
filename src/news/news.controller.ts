@@ -28,6 +28,7 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { FirebaseStorageService } from '../firebase/firebase-storage.service';
 import { NewsFileValidationPipe } from './pipes/news-file-validation.pipe';
 import { CreateTextNewsDto } from './dto/create-text-news.dto';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 
 @Controller('news')
 export class NewsController {
@@ -39,12 +40,14 @@ export class NewsController {
   ) {}
 
   @Get()
+  @HttpCache()
   public async getAll(): Promise<NewsItem[]> {
     this.logger.log('GET /news');
     return this.newsService.getAll();
   }
 
   @Get(':id')
+  @HttpCache()
   public async getById(@Param('id') id: string): Promise<NewsItem> {
     this.logger.log(`GET /news/${id}`);
     const newsItem = await this.newsService.getById(id);

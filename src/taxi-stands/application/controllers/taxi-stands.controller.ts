@@ -22,6 +22,7 @@ import { SetTaxiStandsFeatureStatusDto } from '../../dto/set-feature-status.dto'
 import { TaxiStandResponseDto } from '../../dto/taxi-stand-response.dto';
 import { RolesGuard } from '../../../core/guards/roles.guard';
 import { Roles } from '../../../core/decorators/roles.decorator';
+import { HttpCache } from '../../../core/decorators/http-cache.decorator';
 import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
 import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
 import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
@@ -44,6 +45,7 @@ export class TaxiStandsController {
 
   /** @deprecated Use `GET /feature-flags/taxi-stands` instead. */
   @Get('feature-status')
+  @HttpCache()
   @Header('Deprecation', 'true')
   @ApiOperation({ summary: 'Gibt den Status des Taxistandorte Features zurück', deprecated: true })
   @ApiResponse({ status: 200, description: 'Der Feature-Status' })
@@ -82,6 +84,7 @@ export class TaxiStandsController {
   // --- Taxi Stands CRUD ---
 
   @Get()
+  @HttpCache()
   @RequireFeatureFlag(FeatureFlag.TAXI_STANDS)
   @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Gibt alle Taxistandorte zurück' })
@@ -97,6 +100,7 @@ export class TaxiStandsController {
   }
 
   @Get(':id')
+  @HttpCache()
   @RequireFeatureFlag(FeatureFlag.TAXI_STANDS)
   @UseGuards(FeatureFlagGuard)
   @ApiOperation({ summary: 'Gibt einen einzelnen Taxistandort zurück' })

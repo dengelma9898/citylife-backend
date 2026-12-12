@@ -36,6 +36,7 @@ import { UserType } from '../users/enums/user-type.enum';
 import { EventStatus } from './enums/event-status.enum';
 import { RolesGuard } from '../core/guards/roles.guard';
 import { Roles } from '../core/decorators/roles.decorator';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 import { BulkUpdateEventCategoryDto } from './dto/bulk-update-event-category.dto';
 import { BulkUpdateEventCategoryResult } from './dto/bulk-update-event-category-result.dto';
 import { EventsListQueryDto, EventsCountQueryDto } from './dto/events-list-query.dto';
@@ -130,6 +131,7 @@ export class EventsController {
    * Bleibt für Legacy-Clients erhalten.
    */
   @Get()
+  @HttpCache()
   @ApiOperation({
     summary: 'Liste aller öffentlichen Events oder paginierte/filterbare Event-Liste',
     deprecated: false,
@@ -152,6 +154,7 @@ export class EventsController {
   }
 
   @Get('count')
+  @HttpCache()
   @ApiOperation({ summary: 'Zählt Events mit denselben Filtern wie die paginierte Liste' })
   public async getEventsCount(
     @Query() query: EventsCountQueryDto,
@@ -261,6 +264,7 @@ export class EventsController {
   }
 
   @Get(':id')
+  @HttpCache()
   public async getById(@Param('id') id: string, @Req() req: Request): Promise<Event> {
     this.logger.log(`GET /events/${id}`);
     const uid = req.user?.uid;

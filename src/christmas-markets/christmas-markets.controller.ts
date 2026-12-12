@@ -17,6 +17,7 @@ import { ChristmasMarket } from './interfaces/christmas-market.interface';
 import { RolesGuard } from '../core/guards/roles.guard';
 import { Roles } from '../core/decorators/roles.decorator';
 import { CurrentUser } from '../core/decorators/current-user.decorator';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 
 @ApiTags('christmas-markets')
 @ApiBearerAuth()
@@ -28,6 +29,7 @@ export class ChristmasMarketsController {
   constructor(private readonly christmasMarketsService: ChristmasMarketsService) {}
 
   @Get()
+  @HttpCache()
   @ApiOperation({
     summary: 'Alle Weihnachtsmärkte, sortiert nach Startdatum (ohne Datum ans Ende)',
   })
@@ -38,6 +40,7 @@ export class ChristmasMarketsController {
   }
 
   @Get(':id')
+  @HttpCache()
   @ApiOperation({ summary: 'Einen Weihnachtsmarkt abrufen' })
   @ApiResponse({ status: 200, description: 'Der angeforderte Weihnachtsmarkt' })
   @ApiResponse({ status: 404, description: 'Weihnachtsmarkt nicht gefunden' })

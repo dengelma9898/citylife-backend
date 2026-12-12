@@ -13,6 +13,7 @@ import { BusinessCategoriesService } from '../services/business-categories.servi
 import { BusinessCategory } from '../../interfaces/business-category.interface';
 import { CreateBusinessCategoryDto } from '../../dto/create-business-category.dto';
 import { UpdateBusinessCategoryDto } from '../../dto/update-business-category.dto';
+import { HttpCache } from '../../../core/decorators/http-cache.decorator';
 
 @Controller('business-categories')
 export class BusinessCategoriesController {
@@ -21,6 +22,7 @@ export class BusinessCategoriesController {
   constructor(private readonly businessCategoriesService: BusinessCategoriesService) {}
 
   @Get()
+  @HttpCache()
   public async getAll(): Promise<BusinessCategory[]> {
     this.logger.log('GET /business-categories');
     return this.businessCategoriesService.getAll();
@@ -31,6 +33,7 @@ export class BusinessCategoriesController {
    * @deprecated Dieser Endpunkt ist temporär und wird in Zukunft entfernt
    */
   @Get('with-keywords')
+  @HttpCache()
   public async getAllWithKeywords(): Promise<BusinessCategory[]> {
     this.logger.log('GET /business-categories/with-keywords');
     return this.businessCategoriesService.getAllWithKeywords();

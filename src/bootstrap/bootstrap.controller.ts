@@ -2,6 +2,7 @@ import { Controller, Get, Logger, Query, Request } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { BootstrapService } from './bootstrap.service';
 import { BootstrapResponse } from './interfaces/bootstrap-payload.interface';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 
 @ApiTags('bootstrap')
 @ApiBearerAuth()
@@ -12,6 +13,7 @@ export class BootstrapController {
   constructor(private readonly bootstrapService: BootstrapService) {}
 
   @Get()
+  @HttpCache()
   @ApiOperation({
     summary: 'Aggregated cold-start bundle for the Flutter app',
   })

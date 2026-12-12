@@ -32,6 +32,7 @@ import { SubmitCuratedSpotUserRatingDto } from '../../dto/submit-curated-spot-us
 import { RolesGuard } from '../../../core/guards/roles.guard';
 import { Roles } from '../../../core/decorators/roles.decorator';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator';
+import { HttpCache } from '../../../core/decorators/http-cache.decorator';
 import { FirebaseStorageService } from '../../../firebase/firebase-storage.service';
 import { FileValidationPipe } from '../../../core/pipes/file-validation.pipe';
 import { VideoFileValidationPipe } from '../../../core/pipes/video-file-validation.pipe';
@@ -66,6 +67,7 @@ export class CuratedSpotsController {
   }
 
   @Get('search')
+  @HttpCache()
   @ApiOperation({
     summary: 'Search active curated spots by optional name prefix and keyword IDs (AND)',
   })
@@ -79,6 +81,7 @@ export class CuratedSpotsController {
   }
 
   @Get('kids')
+  @HttpCache()
   @ApiOperation({
     summary:
       'List kids spots (active, kids profile set, at least one photo) filtered with AND, sorted by name',
@@ -123,6 +126,7 @@ export class CuratedSpotsController {
   }
 
   @Get()
+  @HttpCache()
   @ApiOperation({ summary: 'List all active curated spots' })
   public async listActive(): Promise<CuratedSpot[]> {
     this.logger.log('GET /curated-spots');
@@ -223,6 +227,7 @@ export class CuratedSpotsController {
   }
 
   @Get(':id')
+  @HttpCache()
   @ApiOperation({ summary: 'Get active curated spot by id (app)' })
   public async getById(@Param('id') id: string): Promise<CuratedSpot> {
     this.logger.log(`GET /curated-spots/${id}`);

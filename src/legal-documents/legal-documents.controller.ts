@@ -7,6 +7,7 @@ import { CreateLegalDocumentDto } from './application/dto/create-legal-document.
 import { LegalDocumentResponseDto } from './application/dto/legal-document-response.dto';
 import { LegalDocument, LegalDocumentType } from './interfaces/legal-document.interface';
 import { CurrentUser } from '../core/decorators/current-user.decorator';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 
 @ApiTags('legal-documents')
 @Controller('legal-documents')
@@ -37,6 +38,7 @@ export class LegalDocumentsController {
   }
 
   @Get('type/:type/latest')
+  @HttpCache()
   @ApiOperation({ summary: 'Gibt das neueste Rechtsdokument eines bestimmten Typs zurück' })
   @ApiResponse({
     status: 200,
