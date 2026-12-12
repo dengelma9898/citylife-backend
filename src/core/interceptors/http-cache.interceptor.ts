@@ -16,7 +16,7 @@ const CACHE_CONTROL_VALUE = 'private, no-cache';
 const VARY_VALUE = 'Authorization';
 const ETAG_HASH_LENGTH = 32;
 const CACHEABLE_METHODS = new Set(['GET', 'HEAD']);
-const ENTITY_TAG_TOKEN_PATTERN = /\s*((?:W\/)?"[^"]*")\s*(?:,|$)/y;
+const ENTITY_TAG_TOKEN_PATTERN = /(?:[\s,]*((?:W\/)?"[^"]*")\s*(?:,|$))|[\s,]+$/y;
 
 /**
  * Computes weak ETags and handles conditional If-None-Match requests for routes
@@ -109,7 +109,9 @@ export class HttpCacheInterceptor implements NestInterceptor {
       if (!match) {
         return [];
       }
-      tags.push(match[1]);
+      if (match[1] !== undefined) {
+        tags.push(match[1]);
+      }
     }
     return tags;
   }

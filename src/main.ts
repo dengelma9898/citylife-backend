@@ -6,6 +6,7 @@ import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { useContainer } from 'class-validator';
 import helmet from 'helmet';
+import { CORS_HEADERS } from './core/config/cors.constants';
 
 async function bootstrap() {
   // Log-Level basierend auf Umgebung konfigurieren
@@ -89,8 +90,8 @@ async function bootstrap() {
       callback(new Error('Not allowed by CORS'));
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'If-None-Match'],
-    exposedHeaders: ['ETag'],
+    allowedHeaders: [...CORS_HEADERS.allowedHeaders],
+    exposedHeaders: [...CORS_HEADERS.exposedHeaders],
     credentials: true,
   });
 

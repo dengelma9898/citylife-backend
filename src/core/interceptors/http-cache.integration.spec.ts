@@ -6,6 +6,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { CoreModule } from '../core.module';
+import { CORS_HEADERS } from '../config/cors.constants';
 import { HttpCache } from '../decorators/http-cache.decorator';
 import { Public } from '../decorators/public.decorator';
 import { FirebaseService } from '../../firebase/firebase.service';
@@ -68,8 +69,8 @@ describe('CoreModule HTTP conditional caching integration', () => {
     app.set('etag', false);
     app.enableCors({
       origin: (_origin, callback) => callback(null, true),
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'If-None-Match'],
-      exposedHeaders: ['ETag'],
+      allowedHeaders: [...CORS_HEADERS.allowedHeaders],
+      exposedHeaders: [...CORS_HEADERS.exposedHeaders],
       credentials: true,
     });
     await app.init();

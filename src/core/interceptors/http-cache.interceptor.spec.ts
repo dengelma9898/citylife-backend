@@ -1,6 +1,6 @@
 import { CallHandler, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { lastValueFrom, of, toArray } from 'rxjs';
+import { lastValueFrom, of, throwError, toArray } from 'rxjs';
 import { HttpCache } from '../decorators/http-cache.decorator';
 import { HttpCacheInterceptor } from './http-cache.interceptor';
 
@@ -168,9 +168,14 @@ describe('HttpCacheInterceptor', () => {
     ['strong equivalent', '"93a23971a914e5eacbf0a8d25154cda3"'],
     ['comma-separated multi-tag list', `"other", ${HELLO_WORLD_ETAG}, "another"`],
     ['multi-tag list with quoted comma', `"a,b", ${HELLO_WORLD_ETAG}`],
+    ['leading comma empty element', `, ${HELLO_WORLD_ETAG}`],
+    ['consecutive commas empty element', `"other", , ${HELLO_WORLD_ETAG}`],
+    ['trailing comma empty element', `${HELLO_WORLD_ETAG}, `],
+    ['multiple empty list elements', `, , "other", , ${HELLO_WORLD_ETAG}, , `],
     ['wildcard', '*'],
     ['wildcard with whitespace', ' * '],
     ['header array', ['"other"', HELLO_WORLD_ETAG]],
+    ['header array with empty entries', ['', HELLO_WORLD_ETAG, '']],
   ])(
     'returns 304 when If-None-Match matches via %s',
     async (_label: string, ifNoneMatch: string | string[]) => {
@@ -191,11 +196,16 @@ describe('HttpCacheInterceptor', () => {
 
   it.each([
     ['different ETag list', 'W/"00000000000000000000000000000000", "other"'],
+    ['only empty list elements', ' , , '],
+    ['header array with only empty entries', ['', '']],
     ['invalid lowercase weak prefix', 'w/"93a23971a914e5eacbf0a8d25154cda3"'],
+    ['lowercase weak prefix after empty element', ', w/"93a23971a914e5eacbf0a8d25154cda3"'],
     ['malformed token prefix', 'garbage"93a23971a914e5eacbf0a8d25154cda3"'],
+    ['missing comma between tags', `"other" ${HELLO_WORLD_ETAG}`],
+    ['malformed token alongside valid tag', `${HELLO_WORLD_ETAG}, invalid`],
   ])(
     'returns 200 payload and cache headers when If-None-Match does not match (%s)',
-    async (_label: string, ifNoneMatch: string) => {
+    async (_label: string, ifNoneMatch: string | string[]) => {
       const response = createMockResponse(200);
       const context = createExecutionContext({
         response,
@@ -312,5 +322,20 @@ describe('HttpCacheInterceptor', () => {
     );
     expect(result).toEqual(HELLO_WORLD_PAYLOAD);
     expectCacheHeaders(response);
+  });
+
+  it('propagates handler errors without setting ETag, Cache-Control, or Vary headers', async () => {
+    const response = createMockResponse(200);
+    const context = createExecutionContext({
+      response,
+      headers: { 'if-none-match': '*' },
+    });
+    const handlerError = new Error('downstream failure');
+    await expect(
+      lastValueFrom(
+        interceptor.intercept(context, { handle: () => throwError(() => handlerError) }),
+      ),
+    ).rejects.toThrow(handlerError);
+    expectResponseUntouched(response);
   });
 });

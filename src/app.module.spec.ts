@@ -156,6 +156,8 @@ interface ScannedRoute {
   method: RequestMethod;
   path: string;
   route: string;
+  hasRoles: boolean;
+  isPublic: boolean;
   hasHttpCache: boolean;
 }
 
@@ -184,72 +186,18 @@ function normalizeRoutePath(controllerPath: string, methodPath: string): string 
   return `/${joined}`;
 }
 
-function isUnguardedMutationHandler(
+function readRouteFlags(
   handler: (...args: unknown[]) => unknown,
   metatype: Type<unknown>,
   reflector: Reflector,
-): RequestMethod | null {
-  const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
-  if (requestMethod === undefined || !MUTATION_METHODS.has(requestMethod)) {
-    return null;
-  }
-  const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [handler, metatype]);
-  const isPublic = reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [handler, metatype]);
-  if ((roles && roles.length > 0) || isPublic) {
-    return null;
-  }
-  return requestMethod;
-}
-
-function collectControllerUnguardedRoutes(
-  instance: object,
-  metatype: Type<unknown>,
-  scanner: MetadataScanner,
-  reflector: Reflector,
-): string[] {
-  const controllerPath = String(Reflect.getMetadata(PATH_METADATA, metatype) ?? '');
-  const prototype = Object.getPrototypeOf(instance) as Record<string, unknown>;
-  const routes: string[] = [];
-  for (const methodName of scanner.getAllMethodNames(prototype)) {
-    const handler = prototype[methodName];
-    if (typeof handler !== 'function') {
-      continue;
-    }
-    const requestMethod = isUnguardedMutationHandler(
-      handler as (...args: unknown[]) => unknown,
-      metatype,
-      reflector,
-    );
-    if (requestMethod === null) {
-      continue;
-    }
-    const methodPath = String(Reflect.getMetadata(PATH_METADATA, handler) ?? '');
-    routes.push(`${RequestMethod[requestMethod]} ${normalizeRoutePath(controllerPath, methodPath)}`);
-  }
-  return routes;
-}
-
-function collectUnguardedMutationRoutes(moduleRef: TestingModule): string[] {
-  const container = moduleRef.get(ModulesContainer);
-  const scanner = new MetadataScanner();
-  const reflector = moduleRef.get(Reflector);
-  const unguarded: string[] = [];
-  for (const nestModule of container.values()) {
-    for (const wrapper of nestModule.controllers.values()) {
-      const instance = wrapper.instance as object | undefined;
-      if (instance && wrapper.metatype) {
-        unguarded.push(
-          ...collectControllerUnguardedRoutes(
-            instance,
-            wrapper.metatype as Type<unknown>,
-            scanner,
-            reflector,
-          ),
-        );
-      }
-    }
-  }
-  return unguarded.sort();
+): Pick<ScannedRoute, 'hasRoles' | 'isPublic' | 'hasHttpCache'> {
+  const targets = [handler, metatype];
+  const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, targets);
+  return {
+    hasRoles: Boolean(roles && roles.length > 0),
+    isPublic: Boolean(reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)),
+    hasHttpCache: reflector.getAllAndOverride<boolean>(HTTP_CACHE_KEY, targets) === true,
+  };
 }
 
 function toScannedRoute(
@@ -258,19 +206,17 @@ function toScannedRoute(
   controllerPath: string,
   reflector: Reflector,
 ): ScannedRoute | null {
-  const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
-  if (requestMethod === undefined) {
+  const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
+  if (method === undefined) {
     return null;
   }
   const methodPath = String(Reflect.getMetadata(PATH_METADATA, handler) ?? '');
   const normalizedPath = normalizeRoutePath(controllerPath, methodPath);
-  const hasHttpCache =
-    reflector.getAllAndOverride<boolean>(HTTP_CACHE_KEY, [handler, metatype]) === true;
   return {
-    method: requestMethod,
+    method,
     path: normalizedPath,
-    route: `${RequestMethod[requestMethod]} ${normalizedPath}`,
-    hasHttpCache,
+    route: `${RequestMethod[method]} ${normalizedPath}`,
+    ...readRouteFlags(handler, metatype, reflector),
   };
 }
 
@@ -281,23 +227,12 @@ function collectControllerRoutes(
 ): ScannedRoute[] {
   const controllerPath = String(Reflect.getMetadata(PATH_METADATA, metatype) ?? '');
   const prototype = metatype.prototype as Record<string, unknown>;
-  const routes: ScannedRoute[] = [];
-  for (const methodName of scanner.getAllMethodNames(prototype)) {
-    const handler = prototype[methodName];
-    if (typeof handler !== 'function') {
-      continue;
-    }
-    const route = toScannedRoute(
-      handler as (...args: unknown[]) => unknown,
-      metatype,
-      controllerPath,
-      reflector,
-    );
-    if (route) {
-      routes.push(route);
-    }
-  }
-  return routes;
+  return scanner
+    .getAllMethodNames(prototype)
+    .map(name => prototype[name])
+    .filter((handler): handler is (...args: unknown[]) => unknown => typeof handler === 'function')
+    .map(handler => toScannedRoute(handler, metatype, controllerPath, reflector))
+    .filter((route): route is ScannedRoute => route !== null);
 }
 
 function collectAllScannedRoutes(moduleRef: TestingModule): ScannedRoute[] {
@@ -307,7 +242,7 @@ function collectAllScannedRoutes(moduleRef: TestingModule): ScannedRoute[] {
   const routes: ScannedRoute[] = [];
   for (const nestModule of container.values()) {
     for (const wrapper of nestModule.controllers.values()) {
-      if (typeof wrapper.metatype === 'function') {
+      if (wrapper.instance && typeof wrapper.metatype === 'function') {
         routes.push(
           ...collectControllerRoutes(wrapper.metatype as Type<unknown>, scanner, reflector),
         );
@@ -315,6 +250,13 @@ function collectAllScannedRoutes(moduleRef: TestingModule): ScannedRoute[] {
     }
   }
   return routes;
+}
+
+function collectUnguardedMutationRoutes(moduleRef: TestingModule): string[] {
+  return collectAllScannedRoutes(moduleRef)
+    .filter(entry => MUTATION_METHODS.has(entry.method) && !entry.hasRoles && !entry.isPublic)
+    .map(entry => entry.route)
+    .sort();
 }
 
 function isExcludedHttpCachePath(routePath: string): boolean {
