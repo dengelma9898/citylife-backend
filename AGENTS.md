@@ -7,6 +7,12 @@
 - Worktrees: create isolated worktrees with `./scripts/new-worktree.sh <branch> [path] [base]` (symlinks `node_modules`).
 - Git workflow: when a feature or integration branch is finished and checks + `code-review` pass, merge onto `main` (`--ff-only` when possible) and push `origin/main` by default unless the user asks to keep the branch separate or open a PR.
 
+### Firebase operations
+
+- The local `firebase` CLI is authenticated for both **Dev** (`citylife-fe75a`, Firestore DB `(default)`) and **Prod** (`nuernbergspots-b460a`, Firestore DB `nuernbergspots`).
+- Do not default to handing off Firebase tasks (e.g. Firestore composite indexes, rules, Remote Config, Hosting) as manual Firebase Console steps — proactively offer to execute them directly via `firebase` CLI **after explicit user confirmation** (read-only inspection and verification queries are fine directly).
+- Before deploying partial configs like `firestore:indexes`, inspect the current remote state (`firebase firestore:indexes --project ... --database ...`) and merge changes additively so existing indexes/rules are never overwritten.
+
 ### Sibling repos
 
 - `../app/` (Flutter mobile app), `../admin-fe/` (Admin web frontend). Cross-stack specs live under `.scratch/` in this repo.
