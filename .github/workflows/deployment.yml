@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -38,6 +40,19 @@ jobs:
 
       - name: Run checks (lint, format, typecheck)
         run: npm run check
+
+      - name: Run lint warning ratchet on changed files
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "$PR_BASE_REF" ]; then
+            node scripts/check-modified-lint-warnings.mjs --changed --base "origin/${PR_BASE_REF}"
+          elif [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            node scripts/check-modified-lint-warnings.mjs --changed --base "$PUSH_BEFORE"
+          else
+            node scripts/check-modified-lint-warnings.mjs --changed --base origin/main
+          fi
 
       - name: Run tests
         run: npm run test

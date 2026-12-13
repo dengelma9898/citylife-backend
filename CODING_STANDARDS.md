@@ -1,11 +1,11 @@
 # Coding Standards — Citylife Backend
 
-Read during `/code-review`. Mechanical checks (formatting, unused-vars, return types, `max-lines-per-function`, Firestore write wrapping) live in `eslint.config.js` and `.husky/pre-commit`.
+Read during `/code-review`. Mechanical checks (formatting, unused-vars, return types, `max-lines-per-function`, no blank lines in functions, Firestore write wrapping) live in `eslint.config.js` and `.husky/pre-commit`.
 
 ## Architecture & NestJS
 
 - **Module boundaries**: One module per domain; keep controllers thin (routing, DTOs, parameter extraction) and delegate transformations/business logic to services or mappers.
-- **No blank lines within functions**, **single-purpose functions**, **complete words over abbreviations**, and **one primary export per file** for classes/services/controllers (co-located helper types/parsers in `*.interface.ts` and metadata key + decorator pairs in `*.decorator.ts` are fine).
+- **Single-purpose functions**, **complete words over abbreviations**, and **one primary export per file** for classes/services/controllers (co-located helper types/parsers in `*.interface.ts` and metadata key + decorator pairs in `*.decorator.ts` are fine).
 - **JSDoc** on public classes and methods.
 
 ## Auth & Security

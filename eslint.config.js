@@ -4,6 +4,75 @@ const tsparser = require('@typescript-eslint/parser');
 const prettier = require('eslint-plugin-prettier');
 const prettierConfig = require('eslint-config-prettier');
 
+const noBlankLinesInFunctionsRule = {
+  meta: {
+    type: 'layout',
+    docs: {
+      description: 'Disallow blank lines inside function and method bodies',
+    },
+    schema: [],
+    messages: {
+      noBlankLine: 'Do not leave blank lines inside function bodies.',
+    },
+  },
+  create(context) {
+    const sourceCode = context.sourceCode;
+    const reportedLines = new Set();
+    const templateRanges = [];
+    return {
+      TemplateLiteral(node) {
+        if (node.loc) {
+          templateRanges.push([node.loc.start.line, node.loc.end.line]);
+        }
+      },
+      'Program:exit'() {
+        const visit = node => {
+          if (!node || typeof node !== 'object') {
+            return;
+          }
+          if (
+            (node.type === 'FunctionDeclaration' ||
+              node.type === 'FunctionExpression' ||
+              node.type === 'ArrowFunctionExpression') &&
+            node.body &&
+            node.body.type === 'BlockStatement' &&
+            node.body.loc
+          ) {
+            for (let line = node.body.loc.start.line + 1; line < node.body.loc.end.line; line++) {
+              if (reportedLines.has(line)) {
+                continue;
+              }
+              const insideTemplate = templateRanges.some(([start, end]) => line > start && line < end);
+              const rawLine = sourceCode.lines[line - 1];
+              if (rawLine !== undefined && !insideTemplate && rawLine.trim() === '') {
+                reportedLines.add(line);
+                context.report({
+                  loc: { start: { line, column: 0 }, end: { line, column: 0 } },
+                  messageId: 'noBlankLine',
+                });
+              }
+            }
+          }
+          for (const key of Object.keys(node)) {
+            if (key === 'parent') {
+              continue;
+            }
+            const value = node[key];
+            if (Array.isArray(value)) {
+              for (const child of value) {
+                visit(child);
+              }
+            } else if (value && typeof value.type === 'string') {
+              visit(value);
+            }
+          }
+        };
+        visit(sourceCode.ast);
+      },
+    };
+  },
+};
+
 module.exports = [
   eslint.configs.recommended,
   {
@@ -11,9 +80,11 @@ module.exports = [
     ignores: ['**/*.spec.ts', '**/*.test.ts', 'test/**/*.ts'],
     languageOptions: {
       parser: tsparser,
-      parserOptions: {
-        project: './tsconfig.json',
-      },
+      parserOptions: process.env.ESLINT_STDIN_NO_PROJECT
+        ? {}
+        : {
+            project: './tsconfig.json',
+          },
       globals: {
         // Jest Globals
         jest: 'readonly',
@@ -45,11 +116,17 @@ module.exports = [
     plugins: {
       '@typescript-eslint': tseslint,
       prettier: prettier,
+      local: {
+        rules: {
+          'no-blank-lines-in-functions': noBlankLinesInFunctionsRule,
+        },
+      },
     },
     rules: {
       ...tseslint.configs.recommended.rules,
       ...prettierConfig.rules,
       'prettier/prettier': 'warn',
+      'local/no-blank-lines-in-functions': 'warn',
       '@typescript-eslint/explicit-function-return-type': 'warn',
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': [

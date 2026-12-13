@@ -45,10 +45,7 @@ export class LegalDocumentsController {
     description: 'Neuestes Rechtsdokument des Typs',
     type: LegalDocumentResponseDto,
   })
-  @ApiResponse({
-    status: 404,
-    description: 'Kein Rechtsdokument für diesen Typ gefunden',
-  })
+  @ApiResponse({ status: 404, description: 'Kein Rechtsdokument für diesen Typ gefunden' })
   @ApiParam({
     name: 'type',
     description: 'Typ des Rechtsdokuments',
