@@ -5,6 +5,7 @@
 - Before pushing or merging to `main`, run `npm run check` and the `code-review` skill against `main` (standards: `CODING_STANDARDS.md`). Skip `code-review` during intermediate `/implement-spec` ticket commits, which review once on the integration branch.
 - Run Jest via `npm test -- <path>` (requires `--experimental-vm-modules`; do not invoke `npx jest` directly).
 - Worktrees: create isolated worktrees with `./scripts/new-worktree.sh <branch> [path] [base]` (symlinks `node_modules`).
+- Git workflow: when a feature or integration branch is finished and checks + `code-review` pass, merge onto `main` (`--ff-only` when possible) and push `origin/main` by default unless the user asks to keep the branch separate or open a PR.
 
 ### Sibling repos
 
