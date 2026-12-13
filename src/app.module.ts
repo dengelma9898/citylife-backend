@@ -59,6 +59,8 @@ import { ChristmasMarketsModule } from './christmas-markets/christmas-markets.mo
       isGlobal: true,
       ...createCacheModuleOptions(),
     }),
+    // Hinweis: Neue @Global()-Module, die von CoreModule/UsersModule-Transitiven genutzt werden,
+    // müssen auch in src/core/interceptors/http-cache.integration.spec.ts importiert werden.
     CoreModule,
     DomainEventsModule,
     FirebaseModule,

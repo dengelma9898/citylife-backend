@@ -20,6 +20,7 @@
     "lint:fix": "eslint \"src/**/*.ts\" --fix",
     "lint:changed": "node scripts/check-modified-lint-warnings.mjs --changed",
     "check": "npm run lint -- --quiet && npm run lint:changed && npm run format:check && npx tsc --noEmit && npx tsc -p tsconfig.build.json --noEmit",
+    "check:fix": "npm run format && npm run check",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
     "test:cov": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",

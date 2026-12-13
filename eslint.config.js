@@ -172,6 +172,37 @@ module.exports = [
           message:
             'Wrap Firestore document write payloads with toFirestoreData(...) or removeUndefined(...).',
         },
+        {
+          selector:
+            "Decorator > CallExpression[callee.name='OnEvent'][arguments.0.type='ArrayExpression']",
+          message:
+            'Stack separate @OnEvent(DomainEvent.X, { suppressErrors: false }) decorators instead of passing an array (eventemitter2 treats arrays as a dotted namespace).',
+        },
+        {
+          selector:
+            "Decorator > CallExpression[callee.name='OnEvent']:not(:has(ObjectExpression > Property[key.name='suppressErrors'][value.value=false]))",
+          message:
+            'Pass { suppressErrors: false } to @OnEvent(...) so DomainEventBus owns error isolation and structured logging.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/core/events/**/*.ts', '**/*.spec.ts', '**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@nestjs/event-emitter',
+              importNames: ['EventEmitter2'],
+              message:
+                'Publish domain events through DomainEventBus (src/core/events/) instead of injecting EventEmitter2 directly.',
+            },
+          ],
+        },
       ],
     },
   },

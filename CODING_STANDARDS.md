@@ -1,6 +1,6 @@
 # Coding Standards — Citylife Backend
 
-Read during `/code-review`. Mechanical checks (formatting, unused-vars, return types, `max-lines-per-function`, no blank lines in functions, Firestore write wrapping) live in `eslint.config.js` and `.husky/pre-commit`.
+Read during `/code-review`. Mechanical checks (formatting, unused-vars, return types, `max-lines-per-function`, no blank lines in functions, Firestore write wrapping, `EventEmitter2` import ban, `@OnEvent` options) live in `eslint.config.js` and `.husky/pre-commit`.
 
 ## Architecture & NestJS
 
@@ -27,9 +27,9 @@ Read during `/code-review`. Mechanical checks (formatting, unused-vars, return t
 
 ## Domain Events
 
-- Publish cross-module side effects through `DomainEventBus.publish(...)` (`src/core/events/`, backed by `@Global() DomainEventsModule`), never by injecting `EventEmitter2` directly into feature services.
-- Keep listeners as thin, dedicated `*.listener.ts` adapters using `@OnEvent(DomainEvent.X, { suppressErrors: false })` so `DomainEventBus` owns error isolation and structured logging with event name/stack; listeners must be idempotent and best-effort (never put atomic invariants in a listener — see `docs/adr/0003-internal-domain-events-in-process.md`).
-- Event payloads must be flat, self-contained snapshots defined in `DomainEventMap` so consumers do not import producer DTOs/entities.
+- Publish cross-module side effects through `DomainEventBus.publish(...)` (`src/core/events/`).
+- Keep listeners as thin, dedicated `*.listener.ts` adapters delegating to services; listeners must be idempotent and best-effort (keep atomic invariants in the use-case — see `docs/adr/0003-internal-domain-events-in-process.md`).
+- Define event payloads in `DomainEventMap` as flat, self-contained snapshots so consumers stay decoupled from producer DTOs and entities.
 
 ## Caching & Persistence
 
@@ -40,5 +40,5 @@ Read during `/code-review`. Mechanical checks (formatting, unused-vars, return t
 ## Testing & Docs
 
 - Follow Arrange-Act-Assert; mock external dependencies; test success, error, and edge cases.
-- **Firestore unit tests**: Use `InMemoryFirestore` + `createFirebaseServiceMock(db)` from `src/firebase/testing/` instead of hand-rolling inline `jest.fn()` Firestore chains in new or touched specs.
+- **Firestore unit tests**: Use `InMemoryFirestore` + `createFirebaseServiceMock(db)` from `src/firebase/testing/` for new Firestore specs and whenever adding or modifying Firestore read/write test cases; leave existing mocks intact when a change only adds non-Firestore constructor mocks or assertions.
 - Update `README.md` when changing env vars, npm scripts, setup/Docker/CI, or public API endpoints.

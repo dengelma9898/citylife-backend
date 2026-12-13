@@ -137,6 +137,7 @@ docker buildx build --platform linux/amd64 \
 
 ```bash
 npm run check          # Lint (inkl. Warning-Ratchet via lint:changed), Prettier, TypeScript (inkl. tsconfig.build.json)
+npm run check:fix      # Prettier-Autofix + anschließendes npm run check
 npm test               # Jest-Suite (NestJS-Logger standardmäßig stummgeschaltet)
 TEST_LOGS=1 npm test   # Jest-Suite inkl. NestJS-Logger-Ausgaben
 ```
