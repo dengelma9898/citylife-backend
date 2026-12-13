@@ -12,7 +12,8 @@ import { BusinessStatus } from '../../domain/enums/business-status.enum';
 import { KeywordsService } from '../../../keywords/keywords.service';
 import { EventsService } from '../../../events/events.service';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
-import { PassStatsService } from '../../../pass-stats/pass-stats.service';
+import { DomainEventBus } from '../../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../../core/events/domain-event.enum';
 
 describe('BusinessesService', () => {
   let service: BusinessesService;
@@ -50,8 +51,8 @@ describe('BusinessesService', () => {
     broadcastToBusinessUsers: jest.fn().mockResolvedValue(undefined),
   };
 
-  const mockPassStatsService = {
-    recordScanFromBusinessScan: jest.fn().mockResolvedValue(undefined),
+  const mockDomainEventBus = {
+    publish: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockBusinessAddress: BusinessAddress = {
@@ -127,7 +128,7 @@ describe('BusinessesService', () => {
           useValue: { getFirestore: jest.fn().mockReturnValue(mockFirestore) },
         },
         { provide: NotificationService, useValue: mockNotificationService },
-        { provide: PassStatsService, useValue: mockPassStatsService },
+        { provide: DomainEventBus, useValue: mockDomainEventBus },
       ],
     }).compile();
     service = module.get<BusinessesService>(BusinessesService);
@@ -468,8 +469,8 @@ describe('BusinessesService', () => {
   });
 
   describe('addCustomerScan', () => {
-    it('should persist business scan and record pass scan for user', async () => {
-      const existingBusiness = ({
+    it('should persist business scan and publish pass.scanned domain event', async () => {
+      const existingBusiness = {
         name: 'Scan Business',
         contact: mockBusinessContact,
         address: mockBusinessAddress,
@@ -479,11 +480,11 @@ describe('BusinessesService', () => {
         status: BusinessStatus.ACTIVE,
         benefit: '10% Rabatt',
         hasAccount: true,
-      });
-      const businessWithId = ({
+      };
+      const businessWithId = {
         ...existingBusiness,
         id: 'business-scan-1',
-      });
+      };
       mockDoc.get.mockResolvedValue({
         exists: true,
         id: 'business-scan-1',
@@ -493,45 +494,34 @@ describe('BusinessesService', () => {
         customerId: 'NSP-user-1',
         userId: 'user-1',
         price: 50,
+        numberOfPeople: 2,
       });
       expect(result.id).toBe('business-scan-1');
       expect(result.customers).toHaveLength(1);
-      expect(mockPassStatsService.recordScanFromBusinessScan).toHaveBeenCalledWith(
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(
+        DomainEvent.PASS_SCANNED,
         expect.objectContaining({
           businessId: 'business-scan-1',
           businessName: 'Scan Business',
+          customerId: 'NSP-user-1',
+          userId: 'user-1',
+          benefit: '10% Rabatt',
+          price: 50,
+          numberOfPeople: 2,
+          scannedAt: expect.any(String),
         }),
       );
     });
 
-    it('should still return business when pass scan recording fails', async () => {
-      const existingBusiness = ({
-        name: 'Scan Business',
-        contact: mockBusinessContact,
-        address: mockBusinessAddress,
-        categoryIds: ['cat-1'],
-        keywordIds: [],
-        description: 'desc',
-        status: BusinessStatus.ACTIVE,
-        benefit: '10% Rabatt',
-        hasAccount: true,
-      });
-      const businessWithId = ({
-        ...existingBusiness,
-        id: 'business-scan-2',
-      });
-      mockDoc.get.mockResolvedValue({
-        exists: true,
-        id: 'business-scan-2',
-        data: () => toFirestoreDoc(businessWithId, 'business-scan-2').data(),
-      });
-      mockPassStatsService.recordScanFromBusinessScan.mockRejectedValue(new Error('firestore error'));
-      const result = await service.addCustomerScan('business-scan-2', {
-        customerId: 'NSP-user-2',
-        userId: 'user-2',
-      });
-      expect(result.id).toBe('business-scan-2');
-      expect(result.customers).toHaveLength(1);
+    it('should throw NotFoundException and not publish pass.scanned when business is missing', async () => {
+      mockDoc.get.mockResolvedValue({ exists: false });
+      await expect(
+        service.addCustomerScan('missing-business', {
+          customerId: 'NSP-user-2',
+          userId: 'user-2',
+        }),
+      ).rejects.toThrow('Business not found');
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 });

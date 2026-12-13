@@ -6,6 +6,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { CoreModule } from '../core.module';
+import { DomainEventsModule } from '../events/domain-events.module';
 import { CORS_HEADERS } from '../config/cors.constants';
 import { HttpCache } from '../decorators/http-cache.decorator';
 import { Public } from '../decorators/public.decorator';
@@ -47,6 +48,7 @@ describe('CoreModule HTTP conditional caching integration', () => {
         ConfigModule.forRoot({ isGlobal: true }),
         CacheModule.register({ isGlobal: true }),
         ThrottlerModule.forRoot([{ name: 'default', ttl: 60000, limit: 100 }]),
+        DomainEventsModule,
         CoreModule,
       ],
       controllers: [TestHttpCacheController],

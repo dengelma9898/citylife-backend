@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BootstrapController } from './bootstrap.controller';
 import { BootstrapService } from './bootstrap.service';
+import { BootstrapCacheInvalidationListener } from './bootstrap-cache-invalidation.listener';
 import { AppSettingsModule } from '../app-settings/app-settings.module';
 import { EventCategoriesModule } from '../event-categories/event-categories.module';
 import { BusinessCategoriesModule } from '../business-categories/business-categories.module';
@@ -20,6 +21,6 @@ import { UsersModule } from '../users/users.module';
     UsersModule,
   ],
   controllers: [BootstrapController],
-  providers: [BootstrapService],
+  providers: [BootstrapService, BootstrapCacheInvalidationListener],
 })
 export class BootstrapModule {}

@@ -5,7 +5,8 @@ import { CreateKeywordDto } from './dto/create-keyword.dto';
 import { UpdateKeywordDto } from './dto/update-keyword.dto';
 import { FirebaseService } from '../firebase/firebase.service';
 import { DateTimeUtils } from '../utils/date-time.utils';
-
+import { DomainEventBus } from '../core/events/domain-event-bus.service';
+import { DomainEvent } from '../core/events/domain-event.enum';
 import { removeUndefined } from '../firebase/firebase-mapper.util';
 @Injectable()
 export class KeywordsService {
@@ -17,6 +18,7 @@ export class KeywordsService {
   constructor(
     private readonly firebaseService: FirebaseService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
+    private readonly domainEventBus: DomainEventBus,
   ) {}
 
   public async getAll(): Promise<Keyword[]> {
@@ -74,6 +76,10 @@ export class KeywordsService {
       };
       const docRef = await db.collection(this.collection).add(removeUndefined(keywordData));
       await this.invalidateCache();
+      await this.domainEventBus.publish(DomainEvent.KEYWORD_CHANGED, {
+        action: 'created',
+        keywordId: docRef.id,
+      });
       return {
         id: docRef.id,
         ...keywordData,
@@ -98,6 +104,10 @@ export class KeywordsService {
       };
       await db.collection(this.collection).doc(id).update(removeUndefined(updateData));
       await this.invalidateCache();
+      await this.domainEventBus.publish(DomainEvent.KEYWORD_CHANGED, {
+        action: 'updated',
+        keywordId: id,
+      });
       const updatedDoc = await db.collection(this.collection).doc(id).get();
       return {
         id: updatedDoc.id,
@@ -119,6 +129,10 @@ export class KeywordsService {
       }
       await db.collection(this.collection).doc(id).delete();
       await this.invalidateCache();
+      await this.domainEventBus.publish(DomainEvent.KEYWORD_CHANGED, {
+        action: 'deleted',
+        keywordId: id,
+      });
     } catch (error) {
       this.logger.error(`Error deleting keyword ${id}: ${error.message}`);
       throw error;

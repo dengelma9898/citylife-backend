@@ -1,4 +1,4 @@
-import { Injectable, Inject, Logger, NotFoundException, forwardRef } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   Business,
@@ -14,7 +14,8 @@ import { KeywordsService } from '../../../keywords/keywords.service';
 import { EventsService } from '../../../events/events.service';
 import { DateTimeUtils } from '../../../utils/date-time.utils';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
-import { PassStatsService } from '../../../pass-stats/pass-stats.service';
+import { DomainEventBus } from '../../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../../core/events/domain-event.enum';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { removeUndefined } from '../../../firebase/firebase-mapper.util';
 
@@ -29,8 +30,7 @@ export class BusinessesService {
     private readonly keywordsService: KeywordsService,
     private readonly eventsService: EventsService,
     private readonly notificationService: NotificationService,
-    @Inject(forwardRef(() => PassStatsService))
-    private readonly passStatsService: PassStatsService,
+    private readonly domainEventBus: DomainEventBus,
   ) {}
 
   private toPlainObject(business: Business): Omit<Business, 'id'> {
@@ -312,18 +312,17 @@ export class BusinessesService {
       updatedAt: new Date().toISOString(),
     };
     const savedBusiness = await this.updateInFirestore(businessId, updatedBusiness);
-    try {
-      await this.passStatsService.recordScanFromBusinessScan({
-        businessId,
-        businessName: existingBusiness.name,
-        scanData,
-        customer,
-      });
-    } catch (error) {
-      this.logger.error(
-        `Failed to record pass scan for user (businessId=${businessId}): ${error.message}`,
-      );
-    }
+    await this.domainEventBus.publish(DomainEvent.PASS_SCANNED, {
+      businessId,
+      businessName: existingBusiness.name,
+      customerId: customer.customerId,
+      userId: scanData.userId,
+      scannedAt: customer.scannedAt,
+      benefit: customer.benefit,
+      price: customer.price,
+      numberOfPeople: customer.numberOfPeople,
+      additionalInfo: customer.additionalInfo,
+    });
     return savedBusiness;
   }
 

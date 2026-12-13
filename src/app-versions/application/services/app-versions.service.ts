@@ -4,6 +4,8 @@ import { FirebaseService } from '../../../firebase/firebase.service';
 import { toFirestoreData } from '../../../firebase/firebase-mapper.util';
 import { AppVersion } from '../../interfaces/app-version.interface';
 import { VersionChangelog } from '../../interfaces/version-changelog.interface';
+import { DomainEventBus } from '../../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../../core/events/domain-event.enum';
 
 @Injectable()
 export class AppVersionsService {
@@ -12,7 +14,10 @@ export class AppVersionsService {
   private readonly changelogsCollection = 'version_changelogs';
   private readonly currentVersionDocId = 'current';
 
-  constructor(private readonly firebaseService: FirebaseService) {}
+  constructor(
+    private readonly firebaseService: FirebaseService,
+    private readonly domainEventBus: DomainEventBus,
+  ) {}
 
   private toAppVersion(data: Record<string, unknown>, id: string): AppVersion {
     return {
@@ -150,22 +155,24 @@ export class AppVersionsService {
       throw new Error(`Invalid version format: ${minimumVersion}. Expected format: X.Y.Z`);
     }
     const currentVersion = await this.findCurrent();
-    if (currentVersion) {
-      const updatedVersion: AppVersion = {
-        ...currentVersion,
-        minimumVersion,
-        updatedAt: new Date().toISOString(),
-      };
-      return await this.saveAppVersion(updatedVersion);
-    }
-    const now = new Date().toISOString();
-    const newVersion: AppVersion = {
-      id: randomUUID(),
-      minimumVersion,
-      createdAt: now,
-      updatedAt: now,
-    };
-    return await this.saveAppVersion(newVersion);
+    const versionToSave: AppVersion = currentVersion
+      ? {
+          ...currentVersion,
+          minimumVersion,
+          updatedAt: new Date().toISOString(),
+        }
+      : {
+          id: randomUUID(),
+          minimumVersion,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+    const saved = await this.saveAppVersion(versionToSave);
+    await this.domainEventBus.publish(DomainEvent.APP_VERSION_CHANGED, {
+      action: 'minimum-version-updated',
+      version: saved.minimumVersion,
+    });
+    return saved;
   }
 
   /**
@@ -260,7 +267,12 @@ export class AppVersionsService {
       createdAt: now,
       updatedAt: now,
     };
-    return await this.saveChangelogInternal(changelog);
+    const saved = await this.saveChangelogInternal(changelog);
+    await this.domainEventBus.publish(DomainEvent.APP_VERSION_CHANGED, {
+      action: 'changelog-created',
+      version: saved.version,
+    });
+    return saved;
   }
 
   /**
@@ -280,7 +292,12 @@ export class AppVersionsService {
       content,
       updatedAt: new Date().toISOString(),
     };
-    return await this.saveChangelogInternal(updatedChangelog);
+    const saved = await this.saveChangelogInternal(updatedChangelog);
+    await this.domainEventBus.publish(DomainEvent.APP_VERSION_CHANGED, {
+      action: 'changelog-updated',
+      version: saved.version,
+    });
+    return saved;
   }
 
   /**
@@ -303,5 +320,9 @@ export class AppVersionsService {
       throw new NotFoundException(`Changelog for version ${version} not found`);
     }
     await this.deleteChangelogInternal(version);
+    await this.domainEventBus.publish(DomainEvent.APP_VERSION_CHANGED, {
+      action: 'changelog-deleted',
+      version,
+    });
   }
 }

@@ -7,6 +7,8 @@ import { CreateKeywordDto } from './dto/create-keyword.dto';
 import { UpdateKeywordDto } from './dto/update-keyword.dto';
 import { InMemoryFirestore } from '../firebase/testing/in-memory-firestore';
 import { createFirebaseServiceMock } from '../firebase/testing/create-firebase-service-mock';
+import { DomainEventBus } from '../core/events/domain-event-bus.service';
+import { DomainEvent } from '../core/events/domain-event.enum';
 
 describe('KeywordsService', () => {
   let service: KeywordsService;
@@ -26,6 +28,10 @@ describe('KeywordsService', () => {
     del: jest.fn(),
   };
 
+  const mockDomainEventBus = {
+    publish: jest.fn().mockResolvedValue(undefined),
+  };
+
   beforeEach(async () => {
     firestore = new InMemoryFirestore();
     const firebaseServiceMock = createFirebaseServiceMock(firestore);
@@ -37,6 +43,7 @@ describe('KeywordsService', () => {
         KeywordsService,
         { provide: FirebaseService, useValue: firebaseServiceMock },
         { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        { provide: DomainEventBus, useValue: mockDomainEventBus },
       ],
     }).compile();
 
@@ -105,6 +112,10 @@ describe('KeywordsService', () => {
         description: 'New Description',
       });
       expect(mockCacheManager.del).toHaveBeenCalled();
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.KEYWORD_CHANGED, {
+        action: 'created',
+        keywordId: 'doc-1',
+      });
     });
   });
 
@@ -126,6 +137,10 @@ describe('KeywordsService', () => {
         updatedAt: expect.any(String),
       });
       expect(mockCacheManager.del).toHaveBeenCalled();
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.KEYWORD_CHANGED, {
+        action: 'updated',
+        keywordId: 'keyword1',
+      });
     });
 
     it('should throw NotFoundException if keyword not found', async () => {
@@ -135,6 +150,7 @@ describe('KeywordsService', () => {
       };
 
       await expect(service.update('nonexistent', updateDto)).rejects.toThrow(NotFoundException);
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 
@@ -146,10 +162,15 @@ describe('KeywordsService', () => {
 
       expect(firestore.getDoc('keywords/keyword1')).toBeUndefined();
       expect(mockCacheManager.del).toHaveBeenCalled();
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.KEYWORD_CHANGED, {
+        action: 'deleted',
+        keywordId: 'keyword1',
+      });
     });
 
     it('should throw NotFoundException if keyword not found', async () => {
       await expect(service.delete('nonexistent')).rejects.toThrow(NotFoundException);
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 });

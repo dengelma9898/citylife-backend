@@ -17,6 +17,7 @@ export class BootstrapService {
   private readonly logger = new Logger(BootstrapService.name);
   private readonly CACHE_KEY_PREFIX = 'bootstrap:public';
   private readonly CACHE_TTL = 300000;
+  private readonly cachedPublicKeys = new Set<string>();
 
   constructor(
     private readonly appSettingsService: AppSettingsService,
@@ -36,6 +37,21 @@ export class BootstrapService {
       ...publicPayload,
       userProfile,
     };
+  }
+
+  /**
+   * Deletes all tracked `bootstrap:public*` cache entries (base and versioned keys).
+   */
+  public async invalidatePublicCache(): Promise<void> {
+    const keys = [...this.cachedPublicKeys];
+    this.cachedPublicKeys.clear();
+    if (keys.length === 0) {
+      await this.cacheManager.del(this.CACHE_KEY_PREFIX);
+      this.logger.debug('Bootstrap public cache invalidated (base key)');
+      return;
+    }
+    await Promise.all(keys.map(key => this.cacheManager.del(key)));
+    this.logger.debug(`Bootstrap public cache invalidated (${keys.length} key(s))`);
   }
 
   private buildCacheKey(version?: string): string {
@@ -77,6 +93,7 @@ export class BootstrapService {
       };
     }
     await this.cacheManager.set(cacheKey, payload, this.CACHE_TTL);
+    this.cachedPublicKeys.add(cacheKey);
     return payload;
   }
 }

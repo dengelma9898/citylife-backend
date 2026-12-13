@@ -7,14 +7,12 @@ import { BusinessCategoriesModule } from '../business-categories/business-catego
 import { KeywordsModule } from '../keywords/keywords.module';
 import { EventsModule } from '../events/events.module';
 import { NotificationsModule } from '../notifications/notifications.module';
-import { PassStatsModule } from '../pass-stats/pass-stats.module';
 import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 
 @Module({
   imports: [
     FirebaseModule,
     forwardRef(() => UsersModule),
-    forwardRef(() => PassStatsModule),
     BusinessCategoriesModule,
     KeywordsModule,
     forwardRef(() => EventsModule),

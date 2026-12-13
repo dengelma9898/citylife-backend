@@ -1,12 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { FirebaseService } from '../firebase/firebase.service';
+import { DomainEventBus } from '../core/events/domain-event-bus.service';
+import { DomainEvent } from '../core/events/domain-event.enum';
 
 @Injectable()
 export class DowntimeService {
   private readonly logger = new Logger(DowntimeService.name);
   private readonly DOWNTIME_DOC_ID = 'status';
 
-  constructor(private readonly firebaseService: FirebaseService) {}
+  constructor(
+    private readonly firebaseService: FirebaseService,
+    private readonly domainEventBus: DomainEventBus,
+  ) {}
 
   public async setIsDowntime(isDowntime: boolean): Promise<{ isDowntime: boolean }> {
     this.logger.log(`Setting downtime status to: ${isDowntime}`);
@@ -20,6 +25,7 @@ export class DowntimeService {
       { merge: true },
     );
     this.logger.log(`Downtime status successfully set to: ${isDowntime}`);
+    await this.domainEventBus.publish(DomainEvent.DOWNTIME_CHANGED, { isDowntime });
     return { isDowntime };
   }
 

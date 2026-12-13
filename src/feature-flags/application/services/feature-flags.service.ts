@@ -3,6 +3,8 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { toFirestoreData } from '../../../firebase/firebase-mapper.util';
 import { DateTimeUtils } from '../../../utils/date-time.utils';
+import { DomainEventBus } from '../../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../../core/events/domain-event.enum';
 import { FeatureFlag } from '../../domain/enums/feature-flag.enum';
 import {
   FeatureFlagSettings,
@@ -88,6 +90,7 @@ export class FeatureFlagsService {
   constructor(
     private readonly firebaseService: FirebaseService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    private readonly domainEventBus: DomainEventBus,
   ) {}
 
   /** Returns all flags in one payload so clients can decide which features to show. */
@@ -162,6 +165,11 @@ export class FeatureFlagsService {
     const saved = await this.saveToFirestore(flag, updated);
     await this.cacheManager.del(`${this.CACHE_KEY_PREFIX}${flag}`);
     this.logger.debug(`Feature flag ${flag} cache invalidated`);
+    await this.domainEventBus.publish(DomainEvent.FEATURE_FLAG_CHANGED, {
+      flag,
+      isEnabled: saved.isEnabled,
+      updatedBy: saved.updatedBy,
+    });
     return saved;
   }
 

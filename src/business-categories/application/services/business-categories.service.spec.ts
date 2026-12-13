@@ -5,6 +5,8 @@ import { BusinessCategoriesService } from './business-categories.service';
 import { BusinessCategory } from '../../interfaces/business-category.interface';
 import { KeywordsService } from '../../../keywords/keywords.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
+import { DomainEventBus } from '../../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../../core/events/domain-event.enum';
 
 describe('BusinessCategoriesService', () => {
   let service: BusinessCategoriesService;
@@ -29,6 +31,10 @@ describe('BusinessCategoriesService', () => {
     get: jest.fn().mockResolvedValue(null),
     set: jest.fn().mockResolvedValue(undefined),
     del: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const mockDomainEventBus = {
+    publish: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockCategoryData = {
@@ -70,6 +76,7 @@ describe('BusinessCategoriesService', () => {
         { provide: KeywordsService, useValue: mockKeywordsService },
         { provide: FirebaseService, useValue: mockFirebaseService },
         { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        { provide: DomainEventBus, useValue: mockDomainEventBus },
       ],
     }).compile();
     service = module.get<BusinessCategoriesService>(BusinessCategoriesService);
@@ -174,6 +181,10 @@ describe('BusinessCategoriesService', () => {
       expect(result.keywordIds).toEqual(createDto.keywordIds);
       expect(mockCollection.add).toHaveBeenCalled();
       expect(mockCacheManager.del).toHaveBeenCalledTimes(2);
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(
+        DomainEvent.BUSINESS_CATEGORY_CHANGED,
+        { action: 'created', categoryId: 'new-category' },
+      );
     });
   });
 
@@ -213,6 +224,10 @@ describe('BusinessCategoriesService', () => {
       expect(result.keywordIds).toEqual(updateDto.keywordIds);
       expect(mockDoc.update).toHaveBeenCalled();
       expect(mockCacheManager.del).toHaveBeenCalledTimes(2);
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(
+        DomainEvent.BUSINESS_CATEGORY_CHANGED,
+        { action: 'updated', categoryId: 'category1' },
+      );
     });
 
     it('should throw error if category not found', async () => {
@@ -220,6 +235,7 @@ describe('BusinessCategoriesService', () => {
       await expect(service.update('nonexistent', updateDto)).rejects.toThrow(
         'Business category not found',
       );
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 
@@ -228,11 +244,16 @@ describe('BusinessCategoriesService', () => {
       await service.delete('category1');
       expect(mockDoc.delete).toHaveBeenCalled();
       expect(mockCacheManager.del).toHaveBeenCalledTimes(2);
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(
+        DomainEvent.BUSINESS_CATEGORY_CHANGED,
+        { action: 'deleted', categoryId: 'category1' },
+      );
     });
 
     it('should throw NotFoundException if category not found', async () => {
       mockDoc.get.mockResolvedValue({ exists: false });
       await expect(service.delete('nonexistent')).rejects.toThrow(NotFoundException);
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 

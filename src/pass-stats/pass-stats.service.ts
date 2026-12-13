@@ -1,16 +1,12 @@
 import { createHash } from 'crypto';
-import { Injectable, Logger, forwardRef, Inject } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { CollectionReference } from 'firebase-admin/firestore';
 import { DateTime } from 'luxon';
 import { FirebaseService } from '../firebase/firebase.service';
 import { removeUndefined } from '../firebase/firebase-mapper.util';
 import { UsersService } from '../users/users.service';
-import {
-  PassScanRecord,
-  PassStatsPeriod,
-  PassStatsResponse,
-  RecordPassScanParams,
-} from './pass-stats.interface';
+import { PassScannedEvent } from '../core/events/domain-events.interface';
+import { PassScanRecord, PassStatsPeriod, PassStatsResponse } from './pass-stats.interface';
 
 const BERLIN_TIMEZONE = 'Europe/Berlin';
 const RECENT_SCANS_LIMIT = 10;
@@ -30,7 +26,6 @@ export class PassStatsService {
 
   constructor(
     private readonly firebaseService: FirebaseService,
-    @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
   ) {}
 
@@ -60,17 +55,15 @@ export class PassStatsService {
   }
 
   /**
-   * Records a Pass-Scan from a partner business scan if not already recorded.
+   * Records a Pass-Scan from a `pass.scanned` domain event if not already recorded.
    */
-  public async recordScanFromBusinessScan(params: RecordPassScanParams): Promise<void> {
-    const userId = await this.resolveUserId(params.scanData);
+  public async recordScanFromEvent(event: PassScannedEvent): Promise<void> {
+    const userId = await this.resolveUserId(event);
     if (!userId) {
-      this.logger.warn(
-        `Could not resolve userId for pass scan (customerId=${params.scanData.customerId})`,
-      );
+      this.logger.warn(`Could not resolve userId for pass scan (customerId=${event.customerId})`);
       return;
     }
-    const record = this.buildScanRecord(userId, params);
+    const record = this.buildScanRecord(userId, event);
     const created = await this.createScanIfNotExists(userId, record);
     if (created) {
       this.logger.debug(`Pass scan recorded for user ${userId}, scanId=${record.id}`);
@@ -86,30 +79,30 @@ export class PassStatsService {
     };
   }
 
-  private async resolveUserId(scanData: RecordPassScanParams['scanData']): Promise<string | null> {
-    if (scanData.userId) {
-      return scanData.userId;
+  private async resolveUserId(event: PassScannedEvent): Promise<string | null> {
+    if (event.userId) {
+      return event.userId;
     }
-    const userResult = await this.usersService.getUserProfileByCustomerId(scanData.customerId);
+    const userResult = await this.usersService.getUserProfileByCustomerId(event.customerId);
     return userResult?.id ?? null;
   }
 
-  private buildScanRecord(userId: string, params: RecordPassScanParams): PassScanRecord {
+  private buildScanRecord(userId: string, event: PassScannedEvent): PassScanRecord {
     const scanId = PassStatsService.buildScanId(
-      params.businessId,
-      params.customer.customerId,
-      params.customer.scannedAt,
+      event.businessId,
+      event.customerId,
+      event.scannedAt,
     );
     return {
       id: scanId,
       userId,
-      customerId: params.customer.customerId,
-      businessId: params.businessId,
-      businessName: params.businessName,
-      scannedAt: params.customer.scannedAt,
-      benefit: params.customer.benefit,
-      price: params.customer.price ?? null,
-      numberOfPeople: params.customer.numberOfPeople ?? null,
+      customerId: event.customerId,
+      businessId: event.businessId,
+      businessName: event.businessName,
+      scannedAt: event.scannedAt,
+      benefit: event.benefit,
+      price: event.price ?? null,
+      numberOfPeople: event.numberOfPeople ?? null,
     };
   }
 

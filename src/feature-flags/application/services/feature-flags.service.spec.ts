@@ -4,6 +4,8 @@ import { FeatureFlagsService } from './feature-flags.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { FeatureFlag } from '../../domain/enums/feature-flag.enum';
 import { DateTimeUtils } from '../../../utils/date-time.utils';
+import { DomainEventBus } from '../../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../../core/events/domain-event.enum';
 
 describe('FeatureFlagsService', () => {
   let service: FeatureFlagsService;
@@ -11,6 +13,9 @@ describe('FeatureFlagsService', () => {
   let mockFirestore: Record<string, jest.Mock>;
   let store: Map<string, Record<string, unknown>>;
   let setCalls: Array<{ key: string; data: Record<string, unknown> }>;
+  const mockDomainEventBus = {
+    publish: jest.fn().mockResolvedValue(undefined),
+  };
 
   beforeEach(async () => {
     store = new Map();
@@ -42,12 +47,14 @@ describe('FeatureFlagsService', () => {
         FeatureFlagsService,
         { provide: FirebaseService, useValue: { getFirestore: () => mockFirestore } },
         { provide: CACHE_MANAGER, useValue: mockCache },
+        { provide: DomainEventBus, useValue: mockDomainEventBus },
       ],
     }).compile();
     service = module.get<FeatureFlagsService>(FeatureFlagsService);
   });
 
   afterEach(() => {
+    jest.clearAllMocks();
     jest.restoreAllMocks();
   });
 
@@ -250,6 +257,11 @@ describe('FeatureFlagsService', () => {
       expect(result.updatedBy).toBe('admin-1');
       expect(result.updatedAt).not.toBe('2026-01-01T00:00:00.000Z');
       expect(store.get('settings/kids_spots_settings')).toMatchObject({ isEnabled: true });
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.FEATURE_FLAG_CHANGED, {
+        flag: FeatureFlag.KIDS_SPOTS,
+        isEnabled: true,
+        updatedBy: 'admin-1',
+      });
     });
 
     it('should persist using isFeatureActive for legacy feature-status flags and preserve/update/clear startDate', async () => {
@@ -304,6 +316,7 @@ describe('FeatureFlagsService', () => {
       await expect(service.updateFlag(FeatureFlag.COMMUNITY, false)).rejects.toThrow(
         'firestore down',
       );
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 });

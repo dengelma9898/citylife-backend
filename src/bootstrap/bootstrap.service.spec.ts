@@ -142,4 +142,28 @@ describe('BootstrapService', () => {
     const result = await service.getBootstrap('user-1', '2.0.0');
     expect(result.appVersion).toEqual({ requiresUpdate: false });
   });
+
+  describe('invalidatePublicCache', () => {
+    it('should delete all tracked base and versioned bootstrap cache keys', async () => {
+      mockCacheManager.get.mockResolvedValue(null);
+      setupServiceMocks();
+      mockAppVersionsService.checkVersion.mockResolvedValue(false);
+      mockAppVersionsService.getChangelogForVersion.mockResolvedValue(null);
+      mockUsersService.getById.mockResolvedValue(null);
+      await service.getBootstrap('user-1');
+      await service.getBootstrap('user-1', '1.2.0');
+      await service.getBootstrap('user-1', '2.0.0');
+      await service.invalidatePublicCache();
+      expect(mockCacheManager.del).toHaveBeenCalledTimes(3);
+      expect(mockCacheManager.del).toHaveBeenCalledWith('bootstrap:public');
+      expect(mockCacheManager.del).toHaveBeenCalledWith('bootstrap:public:1.2.0');
+      expect(mockCacheManager.del).toHaveBeenCalledWith('bootstrap:public:2.0.0');
+    });
+
+    it('should delete the base key when no keys have been tracked yet', async () => {
+      await service.invalidatePublicCache();
+      expect(mockCacheManager.del).toHaveBeenCalledTimes(1);
+      expect(mockCacheManager.del).toHaveBeenCalledWith('bootstrap:public');
+    });
+  });
 });

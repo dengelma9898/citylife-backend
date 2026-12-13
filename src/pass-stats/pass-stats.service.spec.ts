@@ -2,31 +2,17 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { DateTime } from 'luxon';
 import { PassStatsService } from './pass-stats.service';
 import { FirebaseService } from '../firebase/firebase.service';
+import { InMemoryFirestore } from '../firebase/testing/in-memory-firestore';
+import { createFirebaseServiceMock } from '../firebase/testing/create-firebase-service-mock';
 import { UsersService } from '../users/users.service';
-import { BusinessCustomer } from '../businesses/interfaces/business.interface';
+import { PassScannedEvent } from '../core/events/domain-events.interface';
 
 describe('PassStatsService', () => {
   let service: PassStatsService;
-  const mockDocGet = jest.fn();
-  const mockDocSet = jest.fn();
-  const mockQueryGet = jest.fn();
-  const mockOrderBy = jest.fn(() => ({ get: mockQueryGet }));
-  const mockWhereEnd = jest.fn(() => ({ orderBy: mockOrderBy }));
-  const mockWhereStart = jest.fn(() => ({ where: mockWhereEnd }));
-  const mockPassScansDoc = jest.fn(() => ({ get: mockDocGet, set: mockDocSet }));
-  const mockPassScansCollection = jest.fn(() => ({
-    doc: mockPassScansDoc,
-    where: mockWhereStart,
-  }));
-  const mockUsersDoc = jest.fn(() => ({ collection: mockPassScansCollection }));
-  const mockUsersCollection = jest.fn(() => ({ doc: mockUsersDoc }));
-  const mockFirebaseService = {
-    getFirestore: jest.fn(() => ({ collection: mockUsersCollection })),
-  };
+  let db: InMemoryFirestore;
   const mockUsersService = {
     getUserProfileByCustomerId: jest.fn(),
   };
-
   const baseDocData = {
     userId: 'user-1',
     customerId: 'NSP-user-1',
@@ -37,27 +23,27 @@ describe('PassStatsService', () => {
     price: 100,
     numberOfPeople: 2,
   };
-
-  const customer: BusinessCustomer = {
+  const baseScanEvent: PassScannedEvent = {
+    businessId: 'biz-1',
+    businessName: 'Café',
     customerId: 'NSP-user-1',
+    userId: 'firebase-uid-1',
     scannedAt: '2026-05-10T12:00:00+02:00',
-    price: 80,
     benefit: 'Kaffee gratis',
+    price: 80,
   };
 
   beforeEach(async () => {
+    db = new InMemoryFirestore();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PassStatsService,
-        { provide: FirebaseService, useValue: mockFirebaseService },
+        { provide: FirebaseService, useValue: createFirebaseServiceMock(db) },
         { provide: UsersService, useValue: mockUsersService },
       ],
     }).compile();
     service = module.get(PassStatsService);
     jest.clearAllMocks();
-    mockDocGet.mockResolvedValue({ exists: false });
-    mockDocSet.mockResolvedValue(undefined);
-    mockQueryGet.mockResolvedValue({ docs: [] });
   });
 
   afterEach(() => {
@@ -68,12 +54,20 @@ describe('PassStatsService', () => {
     it('should return benefit use count, recent scans, and Berlin month bounds', async () => {
       jest.useFakeTimers();
       jest.setSystemTime(new Date('2026-05-15T10:00:00.000Z'));
-      mockQueryGet.mockResolvedValue({
-        docs: [
-          { id: 'scan-1', data: () => baseDocData },
-          { id: 'scan-2', data: () => ({ ...baseDocData, price: 50, benefit: '2 für 1' }) },
-          { id: 'scan-3', data: () => ({ ...baseDocData, price: undefined, numberOfPeople: 'x' }) },
-        ],
+      db.seed('users/user-1/pass-scans', {
+        'scan-1': { ...baseDocData, scannedAt: '2026-05-12T12:00:00+02:00' },
+        'scan-2': {
+          ...baseDocData,
+          scannedAt: '2026-05-11T12:00:00+02:00',
+          price: 50,
+          benefit: '2 für 1',
+        },
+        'scan-3': {
+          ...baseDocData,
+          scannedAt: '2026-05-10T12:00:00+02:00',
+          price: null,
+          numberOfPeople: 'x',
+        },
       });
       const result = await service.getStats('user-1', 'month');
       const start = DateTime.fromISO(result.periodStart).setZone('Europe/Berlin');
@@ -94,11 +88,12 @@ describe('PassStatsService', () => {
     it('should return Berlin year bounds and cap recentScans at 10', async () => {
       jest.useFakeTimers();
       jest.setSystemTime(new Date('2026-05-15T10:00:00.000Z'));
-      const docs = Array.from({ length: 12 }, (_, index) => ({
-        id: `scan-${index}`,
-        data: () => baseDocData,
-      }));
-      mockQueryGet.mockResolvedValue({ docs });
+      const docs: Record<string, Record<string, unknown>> = {};
+      for (let index = 0; index < 12; index += 1) {
+        const day = String(index + 1).padStart(2, '0');
+        docs[`scan-${index}`] = { ...baseDocData, scannedAt: `2026-05-${day}T12:00:00+02:00` };
+      }
+      db.seed('users/user-1/pass-scans', docs);
       const result = await service.getStats('user-1', 'year');
       const start = DateTime.fromISO(result.periodStart).setZone('Europe/Berlin');
       const end = DateTime.fromISO(result.periodEnd).setZone('Europe/Berlin');
@@ -112,14 +107,9 @@ describe('PassStatsService', () => {
     });
   });
 
-  describe('recordScanFromBusinessScan', () => {
+  describe('recordScanFromEvent', () => {
     it('should store price and benefit with deterministic scan id when userId is provided', async () => {
-      await service.recordScanFromBusinessScan({
-        businessId: 'biz-1',
-        businessName: 'Café',
-        scanData: { customerId: 'NSP-user-1', userId: 'firebase-uid-1' },
-        customer,
-      });
+      await service.recordScanFromEvent(baseScanEvent);
       const expectedId = PassStatsService.buildScanId(
         'biz-1',
         'NSP-user-1',
@@ -127,9 +117,8 @@ describe('PassStatsService', () => {
       );
       expect(expectedId).toHaveLength(32);
       expect(mockUsersService.getUserProfileByCustomerId).not.toHaveBeenCalled();
-      expect(mockUsersDoc).toHaveBeenCalledWith('firebase-uid-1');
-      expect(mockPassScansDoc).toHaveBeenCalledWith(expectedId);
-      expect(mockDocSet).toHaveBeenCalledWith(
+      const stored = db.getDoc(`users/firebase-uid-1/pass-scans/${expectedId}`);
+      expect(stored).toEqual(
         expect.objectContaining({
           id: expectedId,
           userId: 'firebase-uid-1',
@@ -138,7 +127,7 @@ describe('PassStatsService', () => {
           businessId: 'biz-1',
         }),
       );
-      expect(mockDocSet.mock.calls[0][0]).not.toHaveProperty('estimatedSavings');
+      expect(stored).not.toHaveProperty('estimatedSavings');
     });
 
     it('should resolve userId by customerId when userId is missing', async () => {
@@ -146,38 +135,44 @@ describe('PassStatsService', () => {
         id: 'resolved-uid',
         profile: {} as never,
       });
-      await service.recordScanFromBusinessScan({
-        businessId: 'biz-1',
-        businessName: 'Café',
-        scanData: { customerId: 'NSP-user-1', userId: '' },
-        customer: { ...customer, price: null },
+      await service.recordScanFromEvent({
+        ...baseScanEvent,
+        userId: '',
+        price: null,
       });
-      expect(mockUsersDoc).toHaveBeenCalledWith('resolved-uid');
-      expect(mockDocSet).toHaveBeenCalledWith(
-        expect.objectContaining({ price: null, benefit: 'Kaffee gratis' }),
+      const expectedId = PassStatsService.buildScanId(
+        'biz-1',
+        'NSP-user-1',
+        '2026-05-10T12:00:00+02:00',
       );
+      const stored = db.getDoc(`users/resolved-uid/pass-scans/${expectedId}`);
+      expect(stored).toEqual(expect.objectContaining({ price: null, benefit: 'Kaffee gratis' }));
     });
 
     it('should skip write when user cannot be resolved', async () => {
       mockUsersService.getUserProfileByCustomerId.mockResolvedValue(null);
-      await service.recordScanFromBusinessScan({
-        businessId: 'biz-1',
-        businessName: 'Café',
-        scanData: { customerId: 'NSP-unknown', userId: '' },
-        customer,
+      await service.recordScanFromEvent({
+        ...baseScanEvent,
+        customerId: 'NSP-unknown',
+        userId: '',
       });
-      expect(mockDocSet).not.toHaveBeenCalled();
+      expect(Object.keys(db.getCollection('users/firebase-uid-1/pass-scans'))).toHaveLength(0);
     });
 
     it('should skip write when scan already exists (idempotency)', async () => {
-      mockDocGet.mockResolvedValue({ exists: true });
-      await service.recordScanFromBusinessScan({
-        businessId: 'biz-1',
-        businessName: 'Café',
-        scanData: { customerId: 'NSP-user-1', userId: 'firebase-uid-1' },
-        customer,
+      const expectedId = PassStatsService.buildScanId(
+        'biz-1',
+        'NSP-user-1',
+        '2026-05-10T12:00:00+02:00',
+      );
+      db.seedDoc(`users/firebase-uid-1/pass-scans/${expectedId}`, {
+        ...baseDocData,
+        id: expectedId,
+        benefit: 'Original Benefit',
       });
-      expect(mockDocSet).not.toHaveBeenCalled();
+      await service.recordScanFromEvent(baseScanEvent);
+      const stored = db.getDoc(`users/firebase-uid-1/pass-scans/${expectedId}`);
+      expect(stored?.benefit).toBe('Original Benefit');
     });
 
     it('should generate different scan ids for different scan times', () => {

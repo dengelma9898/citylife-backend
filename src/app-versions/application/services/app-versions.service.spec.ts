@@ -4,6 +4,8 @@ import { AppVersionsService } from './app-versions.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { AppVersion } from '../../interfaces/app-version.interface';
 import { VersionChangelog } from '../../interfaces/version-changelog.interface';
+import { DomainEventBus } from '../../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../../core/events/domain-event.enum';
 
 function createAppVersion(minimumVersion: string, id = 'current'): AppVersion {
   const now = new Date().toISOString();
@@ -30,6 +32,9 @@ describe('AppVersionsService', () => {
   let changelogs: VersionChangelog[];
   let currentVersionDoc: { exists: boolean; get: jest.Mock; update: jest.Mock; set: jest.Mock };
   let mockFirestore: { collection: jest.Mock };
+  const mockDomainEventBus = {
+    publish: jest.fn().mockResolvedValue(undefined),
+  };
 
   const mockAppVersion = createAppVersion('1.2.0');
 
@@ -148,6 +153,7 @@ describe('AppVersionsService', () => {
       providers: [
         AppVersionsService,
         { provide: FirebaseService, useValue: { getFirestore: jest.fn().mockReturnValue(mockFirestore) } },
+        { provide: DomainEventBus, useValue: mockDomainEventBus },
       ],
     }).compile();
     service = module.get<AppVersionsService>(AppVersionsService);
@@ -223,6 +229,10 @@ describe('AppVersionsService', () => {
       expect(result).toBeDefined();
       expect(result.minimumVersion).toBe('1.3.0');
       expect(currentVersionDoc.set).toHaveBeenCalled();
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.APP_VERSION_CHANGED, {
+        action: 'minimum-version-updated',
+        version: '1.3.0',
+      });
     });
 
     it('should update existing version', async () => {
@@ -231,10 +241,15 @@ describe('AppVersionsService', () => {
       expect(result).toBeDefined();
       expect(result.minimumVersion).toBe('1.3.0');
       expect(currentVersionDoc.update).toHaveBeenCalled();
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.APP_VERSION_CHANGED, {
+        action: 'minimum-version-updated',
+        version: '1.3.0',
+      });
     });
 
     it('should throw error for invalid version format', async () => {
       await expect(service.setMinimumVersion('invalid')).rejects.toThrow('Invalid version format');
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
 
     it('should throw error for version without patch number', async () => {
@@ -297,6 +312,10 @@ describe('AppVersionsService', () => {
       expect(result).toBeDefined();
       expect(result.version).toBe('1.2.3');
       expect(changelogs).toHaveLength(1);
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.APP_VERSION_CHANGED, {
+        action: 'changelog-created',
+        version: '1.2.3',
+      });
     });
 
     it('should throw ConflictException when changelog already exists', async () => {
@@ -310,6 +329,7 @@ describe('AppVersionsService', () => {
       await expect(service.createChangelog('1.2.3', '# New', 'user123')).rejects.toThrow(
         ConflictException,
       );
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
 
     it('should throw error for invalid version format', async () => {
@@ -331,10 +351,15 @@ describe('AppVersionsService', () => {
       const result = await service.updateChangelog('1.2.3', '# New content');
       expect(result).toBeDefined();
       expect(result.content).toBe('# New content');
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.APP_VERSION_CHANGED, {
+        action: 'changelog-updated',
+        version: '1.2.3',
+      });
     });
 
     it('should throw NotFoundException when changelog does not exist', async () => {
       await expect(service.updateChangelog('1.2.3', '# Content')).rejects.toThrow(NotFoundException);
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 
@@ -364,10 +389,15 @@ describe('AppVersionsService', () => {
       changelogs = [changelog];
       await service.deleteChangelog('1.2.3');
       expect(changelogs).toHaveLength(0);
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.APP_VERSION_CHANGED, {
+        action: 'changelog-deleted',
+        version: '1.2.3',
+      });
     });
 
     it('should throw NotFoundException when changelog does not exist', async () => {
       await expect(service.deleteChangelog('1.2.3')).rejects.toThrow(NotFoundException);
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 });

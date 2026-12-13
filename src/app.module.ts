@@ -4,6 +4,7 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { createCacheModuleOptions } from './core/cache/cache.config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { CoreModule } from './core/core.module';
+import { DomainEventsModule } from './core/events/domain-events.module';
 import { UsersModule } from './users/users.module';
 import { WalletModule } from './wallet/wallet.module';
 import { FirebaseModule } from './firebase/firebase.module';
@@ -59,6 +60,7 @@ import { ChristmasMarketsModule } from './christmas-markets/christmas-markets.mo
       ...createCacheModuleOptions(),
     }),
     CoreModule,
+    DomainEventsModule,
     FirebaseModule,
     UsersModule,
     WalletModule,

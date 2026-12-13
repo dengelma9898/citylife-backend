@@ -1,12 +1,14 @@
 import { Injectable, Inject, Logger, NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
-import { randomUUID } from 'node:crypto';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { toFirestoreData } from '../../../firebase/firebase-mapper.util';
 import { BusinessCategory } from '../../interfaces/business-category.interface';
 import { KeywordsService } from '../../../keywords/keywords.service';
 import { UpdateBusinessCategoryDto } from '../../dto/update-business-category.dto';
 import { CreateBusinessCategoryDto } from '../../dto/create-business-category.dto';
+import { DomainEventBus } from '../../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../../core/events/domain-event.enum';
+import { EntityChangeAction } from '../../../core/events/domain-events.interface';
 
 @Injectable()
 export class BusinessCategoriesService {
@@ -20,6 +22,7 @@ export class BusinessCategoriesService {
     private readonly firebaseService: FirebaseService,
     private readonly keywordsService: KeywordsService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
+    private readonly domainEventBus: DomainEventBus,
   ) {}
 
   private toBusinessCategory(data: Record<string, unknown>, id: string): BusinessCategory {
@@ -72,6 +75,17 @@ export class BusinessCategoriesService {
     this.logger.debug('Business categories cache invalidated');
   }
 
+  private async invalidateAndPublish(
+    action: EntityChangeAction,
+    categoryId: string,
+  ): Promise<void> {
+    await this.invalidateCache();
+    await this.domainEventBus.publish(DomainEvent.BUSINESS_CATEGORY_CHANGED, {
+      action,
+      categoryId,
+    });
+  }
+
   public async getById(id: string): Promise<BusinessCategory | null> {
     this.logger.debug(`Getting business category ${id}`);
     return this.findCategoryById(id);
@@ -93,7 +107,7 @@ export class BusinessCategoriesService {
       .collection(this.collection)
       .add(toFirestoreData(category as unknown as Record<string, unknown>));
     const created: BusinessCategory = { ...category, id: docRef.id };
-    await this.invalidateCache();
+    await this.invalidateAndPublish('created', created.id);
     return created;
   }
 
@@ -116,7 +130,7 @@ export class BusinessCategoriesService {
       .collection(this.collection)
       .doc(id)
       .update(toFirestoreData(updatedCategory as unknown as Record<string, unknown>));
-    await this.invalidateCache();
+    await this.invalidateAndPublish('updated', id);
     return updatedCategory;
   }
 
@@ -128,7 +142,7 @@ export class BusinessCategoriesService {
       throw new NotFoundException('Business category not found');
     }
     await db.collection(this.collection).doc(id).delete();
-    await this.invalidateCache();
+    await this.invalidateAndPublish('deleted', id);
   }
 
   public async getAllWithKeywords(): Promise<BusinessCategory[]> {

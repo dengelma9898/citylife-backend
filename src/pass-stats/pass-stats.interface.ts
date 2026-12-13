@@ -1,6 +1,3 @@
-import { BusinessCustomer } from '../businesses/interfaces/business.interface';
-import { BusinessCustomerDto } from '../businesses/dto/business-customer.dto';
-
 export type PassStatsPeriod = 'month' | 'year';
 
 export interface PassScanRecord {
@@ -23,11 +20,4 @@ export interface PassStatsResponse {
   readonly periodEnd: string;
   readonly benefitUseCount: number;
   readonly recentScans: PassScanRecord[];
-}
-
-export interface RecordPassScanParams {
-  readonly businessId: string;
-  readonly businessName: string;
-  readonly scanData: BusinessCustomerDto;
-  readonly customer: BusinessCustomer;
 }

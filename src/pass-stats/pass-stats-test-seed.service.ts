@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit, forwardRef, Inject } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { CollectionReference } from 'firebase-admin/firestore';
 import { DateTime } from 'luxon';
 import { FirebaseService } from '../firebase/firebase.service';
@@ -37,7 +37,6 @@ export class PassStatsTestSeedService implements OnModuleInit {
 
   constructor(
     private readonly firebaseService: FirebaseService,
-    @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
   ) {}
 

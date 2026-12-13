@@ -4,6 +4,8 @@ import { EventCategoriesService } from './event-categories.service';
 import { FirebaseService } from '../../firebase/firebase.service';
 import { EventCategory } from '../interfaces/event-category.interface';
 import { NotFoundException } from '@nestjs/common';
+import { DomainEventBus } from '../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../core/events/domain-event.enum';
 
 describe('EventCategoriesService', () => {
   let service: EventCategoriesService;
@@ -17,6 +19,10 @@ describe('EventCategoriesService', () => {
     get: jest.fn().mockResolvedValue(null),
     set: jest.fn().mockResolvedValue(undefined),
     del: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const mockDomainEventBus = {
+    publish: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockCategory: EventCategory = {
@@ -68,6 +74,10 @@ describe('EventCategoriesService', () => {
         {
           provide: CACHE_MANAGER,
           useValue: mockCacheManager,
+        },
+        {
+          provide: DomainEventBus,
+          useValue: mockDomainEventBus,
         },
       ],
     }).compile();
@@ -132,6 +142,10 @@ describe('EventCategoriesService', () => {
 
       expect(result).toBeDefined();
       expect(mockFirestore.collection().add).toHaveBeenCalled();
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.EVENT_CATEGORY_CHANGED, {
+        action: 'created',
+        categoryId: 'mock-id',
+      });
     });
   });
 
@@ -148,6 +162,10 @@ describe('EventCategoriesService', () => {
 
       expect(result).toBeDefined();
       expect(mockFirestore.collection().doc().update).toHaveBeenCalled();
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.EVENT_CATEGORY_CHANGED, {
+        action: 'updated',
+        categoryId: 'category1',
+      });
     });
 
     it('should throw NotFoundException if category not found', async () => {
@@ -162,6 +180,7 @@ describe('EventCategoriesService', () => {
       await expect(service.update('nonexistent', { name: 'Updated' })).rejects.toThrow(
         NotFoundException,
       );
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 
@@ -173,6 +192,10 @@ describe('EventCategoriesService', () => {
       await service.remove('category1');
 
       expect(mockFirestore.collection().doc().delete).toHaveBeenCalled();
+      expect(mockDomainEventBus.publish).toHaveBeenCalledWith(DomainEvent.EVENT_CATEGORY_CHANGED, {
+        action: 'deleted',
+        categoryId: 'category1',
+      });
     });
 
     it('should throw NotFoundException if category not found', async () => {
@@ -185,6 +208,7 @@ describe('EventCategoriesService', () => {
       mockFirebaseService.getFirestore.mockReturnValue(mockFirestore);
 
       await expect(service.remove('nonexistent')).rejects.toThrow(NotFoundException);
+      expect(mockDomainEventBus.publish).not.toHaveBeenCalled();
     });
   });
 });

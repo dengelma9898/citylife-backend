@@ -4,7 +4,8 @@ import { EventCategory } from '../interfaces/event-category.interface';
 import { CreateEventCategoryDto } from '../dto/create-event-category.dto';
 import { FirebaseService } from '../../firebase/firebase.service';
 import { DateTimeUtils } from '../../utils/date-time.utils';
-
+import { DomainEventBus } from '../../core/events/domain-event-bus.service';
+import { DomainEvent } from '../../core/events/domain-event.enum';
 import { removeUndefined } from '../../firebase/firebase-mapper.util';
 @Injectable()
 export class EventCategoriesService {
@@ -16,6 +17,7 @@ export class EventCategoriesService {
   constructor(
     private readonly firebaseService: FirebaseService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
+    private readonly domainEventBus: DomainEventBus,
   ) {}
 
   public async findAll(): Promise<EventCategory[]> {
@@ -88,6 +90,10 @@ export class EventCategoriesService {
       const docRef = await db.collection(this.collection).add(removeUndefined(categoryData));
       // Cache invalidieren nach Erstellung
       await this.invalidateCache();
+      await this.domainEventBus.publish(DomainEvent.EVENT_CATEGORY_CHANGED, {
+        action: 'created',
+        categoryId: docRef.id,
+      });
       return {
         id: docRef.id,
         ...categoryData,
@@ -113,6 +119,10 @@ export class EventCategoriesService {
       await db.collection(this.collection).doc(id).update(removeUndefined(updateData));
       // Cache invalidieren nach Update
       await this.invalidateCache();
+      await this.domainEventBus.publish(DomainEvent.EVENT_CATEGORY_CHANGED, {
+        action: 'updated',
+        categoryId: id,
+      });
       const updatedDoc = await db.collection(this.collection).doc(id).get();
       return {
         id: updatedDoc.id,
@@ -135,6 +145,10 @@ export class EventCategoriesService {
       await db.collection(this.collection).doc(id).delete();
       // Cache invalidieren nach Löschung
       await this.invalidateCache();
+      await this.domainEventBus.publish(DomainEvent.EVENT_CATEGORY_CHANGED, {
+        action: 'deleted',
+        categoryId: id,
+      });
     } catch (error) {
       this.logger.error(`Error deleting event category ${id}: ${error.message}`);
       throw error;

@@ -25,6 +25,12 @@ Read during `/code-review`. Mechanical checks (formatting, unused-vars, return t
 
 - Route all push notifications through `NotificationService` (`src/notifications/`), which owns preference defaults, single-pass token delivery, error isolation, and invalid-token cleanup. Do not inject `UsersService` into callers solely to fetch `fcmTokens`.
 
+## Domain Events
+
+- Publish cross-module side effects through `DomainEventBus.publish(...)` (`src/core/events/`, backed by `@Global() DomainEventsModule`), never by injecting `EventEmitter2` directly into feature services.
+- Keep listeners as thin, dedicated `*.listener.ts` adapters using `@OnEvent(DomainEvent.X)` that delegate to services; listeners must be idempotent and best-effort (never put atomic invariants in a listener — see `docs/adr/0003-internal-domain-events-in-process.md`).
+- Event payloads must be flat, self-contained snapshots defined in `DomainEventMap` so consumers do not import producer DTOs/entities.
+
 ## Caching & Persistence
 
 - Shared/public read-heavy endpoints (lists, catalogs, settings) must use `CACHE_MANAGER` (`@nestjs/cache-manager`), invalidate on writes, log cache hit/miss at debug level, and test hit/miss/invalidation.
