@@ -6,6 +6,7 @@ import { FirebaseService } from '../../firebase/firebase.service';
 import { DateTimeUtils } from '../../utils/date-time.utils';
 import { DomainEventBus } from '../../core/events/domain-event-bus.service';
 import { DomainEvent } from '../../core/events/domain-event.enum';
+import { EntityChangeAction } from '../../core/events/domain-events.interface';
 import { removeUndefined } from '../../firebase/firebase-mapper.util';
 @Injectable()
 export class EventCategoriesService {
@@ -55,6 +56,17 @@ export class EventCategoriesService {
     this.logger.debug('Event categories cache invalidated');
   }
 
+  private async invalidateAndPublish(
+    action: EntityChangeAction,
+    categoryId: string,
+  ): Promise<void> {
+    await this.invalidateCache();
+    await this.domainEventBus.publish(DomainEvent.EVENT_CATEGORY_CHANGED, {
+      action,
+      categoryId,
+    });
+  }
+
   public async findOne(id: string): Promise<EventCategory | null> {
     try {
       this.logger.debug(`Getting event category ${id}`);
@@ -89,11 +101,7 @@ export class EventCategoriesService {
       };
       const docRef = await db.collection(this.collection).add(removeUndefined(categoryData));
       // Cache invalidieren nach Erstellung
-      await this.invalidateCache();
-      await this.domainEventBus.publish(DomainEvent.EVENT_CATEGORY_CHANGED, {
-        action: 'created',
-        categoryId: docRef.id,
-      });
+      await this.invalidateAndPublish('created', docRef.id);
       return {
         id: docRef.id,
         ...categoryData,
@@ -118,11 +126,7 @@ export class EventCategoriesService {
       };
       await db.collection(this.collection).doc(id).update(removeUndefined(updateData));
       // Cache invalidieren nach Update
-      await this.invalidateCache();
-      await this.domainEventBus.publish(DomainEvent.EVENT_CATEGORY_CHANGED, {
-        action: 'updated',
-        categoryId: id,
-      });
+      await this.invalidateAndPublish('updated', id);
       const updatedDoc = await db.collection(this.collection).doc(id).get();
       return {
         id: updatedDoc.id,
@@ -144,11 +148,7 @@ export class EventCategoriesService {
       }
       await db.collection(this.collection).doc(id).delete();
       // Cache invalidieren nach Löschung
-      await this.invalidateCache();
-      await this.domainEventBus.publish(DomainEvent.EVENT_CATEGORY_CHANGED, {
-        action: 'deleted',
-        categoryId: id,
-      });
+      await this.invalidateAndPublish('deleted', id);
     } catch (error) {
       this.logger.error(`Error deleting event category ${id}: ${error.message}`);
       throw error;

@@ -7,6 +7,7 @@ import { FirebaseService } from '../firebase/firebase.service';
 import { DateTimeUtils } from '../utils/date-time.utils';
 import { DomainEventBus } from '../core/events/domain-event-bus.service';
 import { DomainEvent } from '../core/events/domain-event.enum';
+import { EntityChangeAction } from '../core/events/domain-events.interface';
 import { removeUndefined } from '../firebase/firebase-mapper.util';
 @Injectable()
 export class KeywordsService {
@@ -75,11 +76,7 @@ export class KeywordsService {
         updatedAt: DateTimeUtils.getBerlinTime(),
       };
       const docRef = await db.collection(this.collection).add(removeUndefined(keywordData));
-      await this.invalidateCache();
-      await this.domainEventBus.publish(DomainEvent.KEYWORD_CHANGED, {
-        action: 'created',
-        keywordId: docRef.id,
-      });
+      await this.invalidateAndPublish('created', docRef.id);
       return {
         id: docRef.id,
         ...keywordData,
@@ -103,11 +100,7 @@ export class KeywordsService {
         updatedAt: DateTimeUtils.getBerlinTime(),
       };
       await db.collection(this.collection).doc(id).update(removeUndefined(updateData));
-      await this.invalidateCache();
-      await this.domainEventBus.publish(DomainEvent.KEYWORD_CHANGED, {
-        action: 'updated',
-        keywordId: id,
-      });
+      await this.invalidateAndPublish('updated', id);
       const updatedDoc = await db.collection(this.collection).doc(id).get();
       return {
         id: updatedDoc.id,
@@ -128,11 +121,7 @@ export class KeywordsService {
         throw new NotFoundException('Keyword not found');
       }
       await db.collection(this.collection).doc(id).delete();
-      await this.invalidateCache();
-      await this.domainEventBus.publish(DomainEvent.KEYWORD_CHANGED, {
-        action: 'deleted',
-        keywordId: id,
-      });
+      await this.invalidateAndPublish('deleted', id);
     } catch (error) {
       this.logger.error(`Error deleting keyword ${id}: ${error.message}`);
       throw error;
@@ -142,5 +131,13 @@ export class KeywordsService {
   private async invalidateCache(): Promise<void> {
     await this.cacheManager.del(this.CACHE_KEY);
     this.logger.debug('Keywords cache invalidated');
+  }
+
+  private async invalidateAndPublish(action: EntityChangeAction, keywordId: string): Promise<void> {
+    await this.invalidateCache();
+    await this.domainEventBus.publish(DomainEvent.KEYWORD_CHANGED, {
+      action,
+      keywordId,
+    });
   }
 }

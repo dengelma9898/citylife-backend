@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { DomainEvent } from './domain-event.enum';
@@ -49,7 +49,8 @@ describe('DomainEventBus', () => {
       expect(order).toEqual(['listener-finished', 'after-publish']);
     });
 
-    it('isolates synchronous throws and still invokes sibling listeners', async () => {
+    it('isolates synchronous throws, logs event and listener details, and invokes sibling listeners', async () => {
+      const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
       const siblingSpy = jest.fn();
       eventEmitter.on(DomainEvent.DOWNTIME_CHANGED, function syncThrowingListener() {
         throw new Error('sync boom');
@@ -60,9 +61,15 @@ describe('DomainEventBus', () => {
       ).resolves.toBeUndefined();
       expect(siblingSpy).toHaveBeenCalledTimes(1);
       expect(siblingSpy).toHaveBeenCalledWith({ isDowntime: true });
+      expect(errorSpy).toHaveBeenCalledWith(
+        'Domain event listener "syncThrowingListener" failed for "downtime.changed": sync boom',
+        expect.stringContaining('sync boom'),
+      );
+      errorSpy.mockRestore();
     });
 
-    it('isolates async rejections and still invokes sibling listeners', async () => {
+    it('isolates async rejections, logs event and listener details, and invokes sibling listeners', async () => {
+      const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
       const siblingSpy = jest.fn().mockResolvedValue(undefined);
       eventEmitter.on(DomainEvent.DOWNTIME_CHANGED, async function asyncRejectingListener() {
         throw new Error('async boom');
@@ -73,6 +80,11 @@ describe('DomainEventBus', () => {
       ).resolves.toBeUndefined();
       expect(siblingSpy).toHaveBeenCalledTimes(1);
       expect(siblingSpy).toHaveBeenCalledWith({ isDowntime: false });
+      expect(errorSpy).toHaveBeenCalledWith(
+        'Domain event listener "asyncRejectingListener" failed for "downtime.changed": async boom',
+        expect.stringContaining('async boom'),
+      );
+      errorSpy.mockRestore();
     });
   });
 

@@ -14,7 +14,7 @@ export class PassScanEventsListener {
   /**
    * Handles a City Pass scan event by persisting the idempotent user pass scan record.
    */
-  @OnEvent(DomainEvent.PASS_SCANNED)
+  @OnEvent(DomainEvent.PASS_SCANNED, { suppressErrors: false })
   public async handlePassScanned(event: PassScannedEvent): Promise<void> {
     await this.passStatsService.recordScanFromEvent(event);
   }

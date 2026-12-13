@@ -13,12 +13,12 @@ export class BootstrapCacheInvalidationListener {
   /**
    * Handles reference-data mutation events by clearing all cached bootstrap public payloads.
    */
-  @OnEvent(DomainEvent.EVENT_CATEGORY_CHANGED)
-  @OnEvent(DomainEvent.BUSINESS_CATEGORY_CHANGED)
-  @OnEvent(DomainEvent.KEYWORD_CHANGED)
-  @OnEvent(DomainEvent.DOWNTIME_CHANGED)
-  @OnEvent(DomainEvent.APP_VERSION_CHANGED)
-  @OnEvent(DomainEvent.FEATURE_FLAG_CHANGED)
+  @OnEvent(DomainEvent.EVENT_CATEGORY_CHANGED, { suppressErrors: false })
+  @OnEvent(DomainEvent.BUSINESS_CATEGORY_CHANGED, { suppressErrors: false })
+  @OnEvent(DomainEvent.KEYWORD_CHANGED, { suppressErrors: false })
+  @OnEvent(DomainEvent.DOWNTIME_CHANGED, { suppressErrors: false })
+  @OnEvent(DomainEvent.APP_VERSION_CHANGED, { suppressErrors: false })
+  @OnEvent(DomainEvent.FEATURE_FLAG_CHANGED, { suppressErrors: false })
   public async handleReferenceDataChanged(): Promise<void> {
     await this.bootstrapService.invalidatePublicCache();
   }
