@@ -441,5 +441,10 @@ describe('NewsService', () => {
         averageViews: null,
       });
     });
+
+    it('should propagate Firestore errors from getStats', async () => {
+      firestore.failNext(new Error('news stats failed'));
+      await expect(service.getStats()).rejects.toThrow('news stats failed');
+    });
   });
 });

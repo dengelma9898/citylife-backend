@@ -118,6 +118,11 @@ describe('PassStatsService', () => {
       expect(result.benefitUseCount).toBe(0);
       expect(result.recentScans).toEqual([]);
     });
+
+    it('should propagate Firestore errors from getStats', async () => {
+      db.failNext(new Error('pass stats failed'));
+      await expect(service.getStats('user-1', 'month')).rejects.toThrow('pass stats failed');
+    });
   });
 
   describe('recordScanFromEvent', () => {

@@ -522,5 +522,12 @@ describe('ContactService', () => {
       });
       expect(await service.getOpenRequestsCount()).toBe(0);
     });
+
+    it('should propagate Firestore errors from getOpenRequestsCount', async () => {
+      const db = new InMemoryFirestore();
+      db.failNext(new Error('contact count failed'));
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      await expect(service.getOpenRequestsCount()).rejects.toThrow('contact count failed');
+    });
   });
 });

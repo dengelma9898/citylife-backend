@@ -208,6 +208,13 @@ describe('UsersService', () => {
       const result = await service.getUsersCount();
       expect(result).toBe(0);
     });
+
+    it('should rethrow Firestore errors from getUsersCount', async () => {
+      const db = new InMemoryFirestore();
+      db.failNext(new Error('count failed'));
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      await expect(service.getUsersCount()).rejects.toThrow('count failed');
+    });
   });
 
   describe('getBusinessUsersNeedsReviewCount', () => {
@@ -222,6 +229,21 @@ describe('UsersService', () => {
       mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
       const result = await service.getBusinessUsersNeedsReviewCount();
       expect(result).toBe(2);
+    });
+
+    it('should return 0 when no business users need review', async () => {
+      const db = new InMemoryFirestore();
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      expect(await service.getBusinessUsersNeedsReviewCount()).toBe(0);
+    });
+
+    it('should rethrow Firestore errors from getBusinessUsersNeedsReviewCount', async () => {
+      const db = new InMemoryFirestore();
+      db.failNext(new Error('review count failed'));
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      await expect(service.getBusinessUsersNeedsReviewCount()).rejects.toThrow(
+        'review count failed',
+      );
     });
   });
 

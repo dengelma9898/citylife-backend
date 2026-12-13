@@ -931,5 +931,12 @@ describe('CuratedSpotsService', () => {
         averageUserRating: null,
       });
     });
+
+    it('should propagate Firestore errors from getStats', async () => {
+      const db = new InMemoryFirestore();
+      db.failNext(new Error('curated spots stats failed'));
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      await expect(service.getStats()).rejects.toThrow('curated spots stats failed');
+    });
   });
 });

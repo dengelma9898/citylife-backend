@@ -355,6 +355,25 @@ describe('BusinessesService', () => {
       });
       expect(result).toBe(2);
     });
+
+    it('should return 0 when no businesses match status and hasAccount', async () => {
+      const db = new InMemoryFirestore();
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.countByStatus({
+        hasAccount: true,
+        status: BusinessStatus.PENDING,
+      });
+      expect(result).toBe(0);
+    });
+
+    it('should propagate Firestore errors from countByStatus', async () => {
+      const db = new InMemoryFirestore();
+      db.failNext(new Error('countByStatus failed'));
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      await expect(
+        service.countByStatus({ hasAccount: true, status: BusinessStatus.PENDING }),
+      ).rejects.toThrow('countByStatus failed');
+    });
   });
 
   describe('getStats', () => {
@@ -388,6 +407,13 @@ describe('BusinessesService', () => {
         inactive: 0,
         withAccount: 0,
       });
+    });
+
+    it('should propagate Firestore errors from getStats', async () => {
+      const db = new InMemoryFirestore();
+      db.failNext(new Error('business stats failed'));
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      await expect(service.getStats()).rejects.toThrow('business stats failed');
     });
   });
 

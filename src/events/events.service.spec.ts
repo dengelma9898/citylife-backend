@@ -734,5 +734,12 @@ describe('EventsService', () => {
         averageFavorites: null,
       });
     });
+
+    it('should propagate Firestore errors from getStats', async () => {
+      const db = new InMemoryFirestore();
+      db.failNext(new Error('events stats failed'));
+      jest.spyOn(firebaseService, 'getFirestore').mockReturnValue(db.asFirestore());
+      await expect(service.getStats()).rejects.toThrow('events stats failed');
+    });
   });
 });
