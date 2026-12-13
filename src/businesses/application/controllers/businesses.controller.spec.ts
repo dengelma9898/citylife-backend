@@ -33,7 +33,8 @@ describe('BusinessesController', () => {
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
-    getBusinessesByStatus: jest.fn(),
+    countByStatus: jest.fn(),
+    getStats: jest.fn(),
   };
 
   const mockConfigService = {
@@ -452,32 +453,29 @@ describe('BusinessesController', () => {
     });
   });
 
+  describe('getStats', () => {
+    it('should return aggregate business stats from service', async () => {
+      const stats = { total: 10, active: 7, pending: 2, inactive: 1, withAccount: 5 };
+      mockBusinessesService.getStats.mockResolvedValue(stats);
+      const result = await controller.getStats();
+      expect(result).toEqual(stats);
+      expect(mockBusinessesService.getStats).toHaveBeenCalled();
+    });
+
+    it('should register GET stats before GET :id so the route is not shadowed', () => {
+      const handlerNames = Object.getOwnPropertyNames(BusinessesController.prototype);
+      expect(Reflect.getMetadata('path', BusinessesController.prototype.getStats)).toBe('stats');
+      expect(handlerNames.indexOf('getStats')).toBeLessThan(handlerNames.indexOf('getById'));
+    });
+  });
+
   describe('getPendingApprovalsCount', () => {
-    const mockPendingBusinesses = [
-      ({
-        name: 'Restaurant A',
-        description: 'A great restaurant',
-        contact: mockBusinessContact,
-        address: mockBusinessAddress,
-        categoryIds: ['category1'],
-        keywordIds: ['keyword1'],
-        openingHours: {
-          monday: '09:00-22:00',
-        },
-        benefit: '10% discount',
-        hasAccount: true,
-        status: BusinessStatus.PENDING,
-      }),
-    ];
-
     it('should return count of pending approvals', async () => {
-      mockBusinessesService.getBusinessesByStatus.mockResolvedValue(mockPendingBusinesses);
-
+      mockBusinessesService.countByStatus.mockResolvedValue(1);
       const result = await controller.getPendingApprovalsCount();
-
       expect(result).toBeDefined();
       expect(result.count).toBe(1);
-      expect(mockBusinessesService.getBusinessesByStatus).toHaveBeenCalledWith({
+      expect(mockBusinessesService.countByStatus).toHaveBeenCalledWith({
         hasAccount: true,
         status: BusinessStatus.PENDING,
       });
@@ -593,6 +591,14 @@ describe('BusinessesController', () => {
         BusinessesController,
       ]);
       expect(roles).toContain('super_admin');
+    });
+
+    it('should require super_admin for getStats', () => {
+      const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+        BusinessesController.prototype.getStats,
+        BusinessesController,
+      ]);
+      expect(roles).toEqual(['super_admin']);
     });
   });
 });

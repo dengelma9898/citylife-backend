@@ -7,7 +7,9 @@ import { CuratedSpot } from '../../interfaces/curated-spot.interface';
 import { CuratedSpotStatus } from '../../domain/enums/curated-spot-status.enum';
 import { KidsLocationType } from '../../domain/enums/kids-location-type.enum';
 import { KidsAgeGroup } from '../../domain/enums/kids-age-group.enum';
+import { Reflector } from '@nestjs/core';
 import { RolesGuard } from '../../../core/guards/roles.guard';
+import { ROLES_KEY } from '../../../core/decorators/roles.decorator';
 import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
 import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
 
@@ -44,6 +46,7 @@ describe('CuratedSpotsController', () => {
 
   beforeEach(async () => {
     mockCuratedSpotsService = {
+      getStats: jest.fn(),
       listAllForAdmin: jest.fn(),
       getByIdForAdmin: jest.fn(),
       searchActive: jest.fn(),
@@ -160,5 +163,29 @@ describe('CuratedSpotsController', () => {
     const result = await controller.postMyUserRating('spot-1', { score: 4 }, 'user-1');
     expect(mockCuratedSpotsService.submitUserRating).toHaveBeenCalledWith('spot-1', 'user-1', 4);
     expect(result).toEqual(view);
+  });
+
+  it('getStats should delegate to CuratedSpotsService and require super_admin before :id', async () => {
+    const stats = {
+      total: 5,
+      active: 4,
+      pending: 1,
+      kidsSpots: 2,
+      totalUserRatings: 12,
+      averageAdminRating: 4.5,
+      averageUserRating: 4.2,
+    };
+    mockCuratedSpotsService.getStats.mockResolvedValue(stats);
+    const result = await controller.getStats();
+    expect(result).toEqual(stats);
+    const handlerNames = Object.getOwnPropertyNames(CuratedSpotsController.prototype);
+    expect(Reflect.getMetadata('path', CuratedSpotsController.prototype.getStats)).toBe('stats');
+    expect(handlerNames.indexOf('getStats')).toBeLessThan(handlerNames.indexOf('getById'));
+    const reflector = new Reflector();
+    const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+      CuratedSpotsController.prototype.getStats,
+      CuratedSpotsController,
+    ]);
+    expect(roles).toEqual(['super_admin']);
   });
 });

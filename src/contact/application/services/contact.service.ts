@@ -279,10 +279,17 @@ export class ContactService {
     return updatedRequest;
   }
 
+  /**
+   * Returns the number of open contact requests (unanswered, including legacy docs without `responded`).
+   */
   public async getOpenRequestsCount(): Promise<number> {
     this.logger.debug('Getting count of open contact requests');
-    const requests = await this.findAllContactRequests();
-    return requests.filter(request => !request.responded).length;
+    const collection = this.firebaseService.getFirestore().collection(this.collection);
+    const [totalSnapshot, respondedSnapshot] = await Promise.all([
+      collection.count().get(),
+      collection.where('responded', '==', true).count().get(),
+    ]);
+    return Math.max(0, totalSnapshot.data().count - respondedSnapshot.data().count);
   }
 
   private async sendContactRequestResponseNotification(

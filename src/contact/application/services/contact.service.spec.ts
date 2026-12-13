@@ -5,6 +5,7 @@ import { ContactRequest, ContactRequestType } from '../../interfaces/contact-req
 import { ContactMessage } from '../../interfaces/contact-message.interface';
 import { UnauthorizedException } from '@nestjs/common';
 import { FirebaseService } from '../../../firebase/firebase.service';
+import { InMemoryFirestore } from '../../../firebase/testing/in-memory-firestore';
 import { UserType } from '../../../users/enums/user-type.enum';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
 
@@ -495,6 +496,31 @@ describe('ContactService', () => {
           },
         },
       );
+    });
+  });
+
+  describe('getOpenRequestsCount', () => {
+    it('should count unanswered requests including legacy documents without responded field', async () => {
+      const db = new InMemoryFirestore();
+      db.seed('contact_requests', {
+        'req-open-explicit': { responded: false, isProcessed: false },
+        'req-open-legacy': { isProcessed: false },
+        'req-open-processed': { responded: false, isProcessed: true },
+        'req-answered': { responded: true, isProcessed: false },
+      });
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.getOpenRequestsCount();
+      expect(result).toBe(3);
+    });
+
+    it('should return 0 when all requests are answered or collection is empty', async () => {
+      const db = new InMemoryFirestore();
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      expect(await service.getOpenRequestsCount()).toBe(0);
+      db.seed('contact_requests', {
+        'req-1': { responded: true },
+      });
+      expect(await service.getOpenRequestsCount()).toBe(0);
     });
   });
 });

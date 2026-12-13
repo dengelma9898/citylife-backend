@@ -126,6 +126,8 @@ const isRangeComparable = (value: unknown): boolean => value !== undefined && va
 
 const WHERE_EVALUATORS: Record<string, WhereEvaluator> = {
   '==': (actual, expected) => compareFirestoreValues(actual, expected) === 0,
+  '!=': (actual, expected) =>
+    actual !== undefined && compareFirestoreValues(actual, expected) !== 0,
   '>=': (actual, expected) =>
     isRangeComparable(actual) && compareFirestoreValues(actual, expected) >= 0,
   '<=': (actual, expected) =>

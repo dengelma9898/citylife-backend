@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { EventsService } from './events.service';
 import { FirebaseService } from '../firebase/firebase.service';
+import { InMemoryFirestore } from '../firebase/testing/in-memory-firestore';
 import { EventCategoriesService } from '../event-categories/services/event-categories.service';
 import { Event } from './interfaces/event.interface';
 import { CreateEventDto } from './dto/create-event.dto';
@@ -698,6 +699,40 @@ describe('EventsService', () => {
         expect.any(Function),
       );
       jest.restoreAllMocks();
+    });
+  });
+
+  describe('getStats', () => {
+    it('should aggregate total, active (including legacy without status), pending, and favorites', async () => {
+      const db = new InMemoryFirestore();
+      db.seed('events', {
+        'event-active': { status: EventStatus.ACTIVE, favoriteCount: 10 },
+        'event-legacy': { favoriteCount: 4 },
+        'event-pending': { status: EventStatus.PENDING, favoriteCount: 0 },
+        'event-no-fav': { status: EventStatus.ACTIVE },
+      });
+      jest.spyOn(firebaseService, 'getFirestore').mockReturnValue(db.asFirestore());
+      const result = await service.getStats();
+      expect(result).toEqual({
+        total: 4,
+        active: 3,
+        pending: 1,
+        totalFavorites: 14,
+        averageFavorites: 14 / 3,
+      });
+    });
+
+    it('should return zeroes and null average when collection is empty', async () => {
+      const db = new InMemoryFirestore();
+      jest.spyOn(firebaseService, 'getFirestore').mockReturnValue(db.asFirestore());
+      const result = await service.getStats();
+      expect(result).toEqual({
+        total: 0,
+        active: 0,
+        pending: 0,
+        totalFavorites: 0,
+        averageFavorites: null,
+      });
     });
   });
 });

@@ -1,4 +1,5 @@
 import { Injectable, Logger, NotFoundException, BadRequestException, Scope } from '@nestjs/common';
+import { AggregateField } from 'firebase-admin/firestore';
 import {
   NewsItem,
   TextNewsItem,
@@ -7,6 +8,7 @@ import {
   PollOption,
   Reaction,
 } from './interfaces/news-item.interface';
+import { NewsStats } from './interfaces/news-stats.interface';
 import { CreateImageNewsDto } from './dto/create-image-news.dto';
 import { CreatePollNewsDto } from './dto/create-poll-news.dto';
 import { VotePollDto } from './dto/vote-poll.dto';
@@ -31,6 +33,23 @@ export class NewsService {
     private readonly firebaseStorageService: FirebaseStorageService,
     private readonly notificationService: NotificationService,
   ) {}
+
+  /**
+   * Returns aggregate news count and view metrics via Firestore aggregation.
+   */
+  public async getStats(): Promise<NewsStats> {
+    this.logger.debug('Getting news statistics');
+    const snapshot = await this.firebaseService
+      .getFirestore()
+      .collection(this.collectionName)
+      .aggregate({
+        total: AggregateField.count(),
+        totalViews: AggregateField.sum('views'),
+        averageViews: AggregateField.average('views'),
+      })
+      .get();
+    return snapshot.data();
+  }
 
   public async getAll(): Promise<NewsItem[]> {
     try {

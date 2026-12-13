@@ -1,4 +1,4 @@
-import { Timestamp } from 'firebase-admin/firestore';
+import { AggregateField, FieldPath, Timestamp } from 'firebase-admin/firestore';
 import { InMemoryFirestore } from './in-memory-firestore';
 import { createFirebaseServiceMock } from './create-firebase-service-mock';
 
@@ -170,10 +170,144 @@ describe('InMemoryFirestore', () => {
       expect(nestedOrderSnapshot.docs.map(document => document.id)).toEqual(['m2', 'm1', 'm3']);
     });
 
+    it('filters with != excluding missing fields and matching non-equal values including null', async () => {
+      const collection = firestore.collection('spots');
+      await collection.doc('s1').set({ name: 'Kids Café', kidsProfile: { isFree: true }, score: 5 });
+      await collection.doc('s2').set({ name: 'Bar', kidsProfile: null, score: 3 });
+      await collection.doc('s3').set({ name: 'Legacy Spot', score: null });
+
+      const withKidsProfile = await collection.where('kidsProfile', '!=', null).get();
+      expect(withKidsProfile.docs.map(document => document.id)).toEqual(['s1']);
+
+      const notScoreThree = await collection.where('score', '!=', 3).get();
+      expect(notScoreThree.docs.map(document => document.id)).toEqual(['s1', 's3']);
+    });
+
     it('throws an explicit error for unsupported where operators', () => {
-      expect(() => firestore.collection('spots').where('score', '!=', 3)).toThrow(
+      expect(() => firestore.collection('spots').where('score', 'not-in', [3])).toThrow(
         /unsupported.*operator/i,
       );
+    });
+  });
+
+  describe('aggregations', () => {
+    it('supports count() on collections, filtered queries, and limited queries', async () => {
+      const collection = firestore.collection('events');
+      await collection.doc('e1').set({ status: 'ACTIVE', favoriteCount: 10 });
+      await collection.doc('e2').set({ status: 'PENDING', favoriteCount: 2 });
+      await collection.doc('e3').set({ status: 'ACTIVE', favoriteCount: 5 });
+
+      const totalSnapshot = await collection.count().get();
+      expect(totalSnapshot.data()).toEqual({ count: 3 });
+
+      const activeSnapshot = await collection.where('status', '==', 'ACTIVE').count().get();
+      expect(activeSnapshot.data()).toEqual({ count: 2 });
+
+      const limitedSnapshot = await collection.limit(1).count().get();
+      expect(limitedSnapshot.data()).toEqual({ count: 1 });
+
+      const emptySnapshot = await firestore.collection('empty_collection').count().get();
+      expect(emptySnapshot.data()).toEqual({ count: 0 });
+    });
+
+    it('supports aggregate() with count, sum, average, dot-notation, FieldPath, and ignores non-numeric values', async () => {
+      const collection = firestore.collection('spots');
+      await collection.doc('s1').set({
+        status: 'ACTIVE',
+        adminRating: 5,
+        userRatingCount: 10,
+        meta: { views: 20 },
+      });
+      await collection.doc('s2').set({
+        status: 'ACTIVE',
+        adminRating: 3,
+        userRatingCount: 4,
+        meta: { views: 40 },
+      });
+      await collection.doc('s3').set({
+        status: 'ACTIVE',
+        adminRating: null,
+        userRatingCount: 'invalid',
+        meta: {},
+      });
+      await collection.doc('s4').set({
+        status: 'PENDING',
+        adminRating: 1,
+        userRatingCount: 99,
+        meta: { views: 100 },
+      });
+
+      const snapshot = await collection
+        .where('status', '==', 'ACTIVE')
+        .aggregate({
+          total: AggregateField.count(),
+          totalUserRatings: AggregateField.sum('userRatingCount'),
+          avgAdminRating: AggregateField.average('adminRating'),
+          totalViews: AggregateField.sum('meta.views'),
+          avgViews: AggregateField.average(new FieldPath('meta', 'views')),
+        })
+        .get();
+
+      expect(snapshot.data()).toEqual({
+        total: 3,
+        totalUserRatings: 14,
+        avgAdminRating: 4,
+        totalViews: 60,
+        avgViews: 30,
+      });
+
+      const readData = snapshot.data();
+      (readData as Record<string, unknown>).total = 999;
+      expect(snapshot.data().total).toBe(3);
+    });
+
+    it('returns sum 0 and average null when no numeric values match', async () => {
+      const collection = firestore.collection('news');
+      await collection.doc('n1').set({ title: 'No views yet', views: null });
+
+      const snapshot = await collection
+        .aggregate({
+          total: AggregateField.count(),
+          totalViews: AggregateField.sum('views'),
+          averageViews: AggregateField.average('views'),
+        })
+        .get();
+
+      expect(snapshot.data()).toEqual({
+        total: 1,
+        totalViews: 0,
+        averageViews: null,
+      });
+
+      const emptySnapshot = await firestore
+        .collection('missing')
+        .aggregate({
+          total: AggregateField.count(),
+          totalViews: AggregateField.sum('views'),
+          averageViews: AggregateField.average('views'),
+        })
+        .get();
+
+      expect(emptySnapshot.data()).toEqual({
+        total: 0,
+        totalViews: 0,
+        averageViews: null,
+      });
+    });
+
+    it('honors failNext() on count() and aggregate() calls', async () => {
+      firestore.failNext(new Error('aggregation failure'));
+      await expect(firestore.collection('news').count().get()).rejects.toThrow(
+        'aggregation failure',
+      );
+
+      firestore.failNext(new Error('aggregate failure'));
+      await expect(
+        firestore
+          .collection('news')
+          .aggregate({ total: AggregateField.count() })
+          .get(),
+      ).rejects.toThrow('aggregate failure');
     });
   });
 

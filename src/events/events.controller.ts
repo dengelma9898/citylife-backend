@@ -23,6 +23,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 import { Request, Response } from 'express';
 import { EventsService } from './events.service';
 import { Event } from './interfaces/event.interface';
+import { EventStats } from './interfaces/event-stats.interface';
 import { CreateEventDto } from './dto/create-event.dto';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { FileValidationPipe } from '../core/pipes/file-validation.pipe';
@@ -167,6 +168,18 @@ export class EventsController {
     }
     const isAdmin = await this.isActorAdmin(actorUid);
     return this.eventsService.countEvents(query, isAdmin);
+  }
+
+  /**
+   * Liefert aggregierte Event-Kennzahlen (nur SUPER_ADMIN).
+   */
+  @Get('stats')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Aggregierte Event-Statistiken (nur SUPER_ADMIN)' })
+  public async getStats(): Promise<EventStats> {
+    this.logger.log('GET /events/stats');
+    return this.eventsService.getStats();
   }
 
   @Get('export')

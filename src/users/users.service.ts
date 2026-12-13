@@ -108,6 +108,24 @@ export class UsersService {
     }
   }
 
+  /**
+   * Returns the total number of registered user profiles via Firestore aggregation.
+   */
+  public async getUsersCount(): Promise<number> {
+    try {
+      this.logger.debug('Getting total count of users');
+      const db = this.firebaseService.getFirestore();
+      const snapshot = await db.collection(this.usersCollection).count().get();
+      return snapshot.data().count;
+    } catch (error) {
+      this.logger.error(`Error getting total count of users: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Returns the number of non-deleted business users awaiting review.
+   */
   public async getBusinessUsersNeedsReviewCount(): Promise<number> {
     try {
       this.logger.debug('Getting count of business users that need review');
@@ -116,9 +134,9 @@ export class UsersService {
         .collection(this.businessUsersCollection)
         .where('needsReview', '==', true)
         .where('isDeleted', '==', false)
+        .count()
         .get();
-
-      return snapshot.docs.length;
+      return snapshot.data().count;
     } catch (error) {
       this.logger.error(`Error getting count of business users that need review: ${error.message}`);
       throw error;

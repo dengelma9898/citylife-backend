@@ -23,6 +23,7 @@ import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.en
 import { FeatureFlagGuard } from '../../../feature-flags/application/guards/feature-flag.guard';
 import { RequireFeatureFlag } from '../../../feature-flags/decorators/require-feature-flag.decorator';
 import { CuratedSpot } from '../../interfaces/curated-spot.interface';
+import { CuratedSpotStats } from '../../interfaces/curated-spot-stats.interface';
 import { CuratedSpotUserRatingView } from '../../interfaces/curated-spot-user-rating-view.interface';
 import { CreateCuratedSpotDto } from '../../dto/create-curated-spot.dto';
 import { UpdateCuratedSpotDto } from '../../dto/update-curated-spot.dto';
@@ -49,6 +50,17 @@ export class CuratedSpotsController {
     private readonly firebaseStorageService: FirebaseStorageService,
     private readonly featureFlagsService: FeatureFlagsService,
   ) {}
+
+  /**
+   * Returns aggregate counts and rating metrics for curated spots (super_admin only).
+   */
+  @Get('stats')
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Aggregierte Curated-Spots-Statistiken (nur SUPER_ADMIN)' })
+  public async getStats(): Promise<CuratedSpotStats> {
+    this.logger.log('GET /curated-spots/stats');
+    return this.curatedSpotsService.getStats();
+  }
 
   @Get('admin')
   @Roles('admin', 'super_admin')

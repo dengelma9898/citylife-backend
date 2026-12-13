@@ -12,6 +12,7 @@ import {
   UseInterceptors,
   UploadedFiles,
   Delete,
+  UseGuards,
 } from '@nestjs/common';
 import { NewsService } from './news.service';
 import {
@@ -20,6 +21,7 @@ import {
   ImageNewsItem,
   PollNewsItem,
 } from './interfaces/news-item.interface';
+import { NewsStats } from './interfaces/news-stats.interface';
 import { CreateReactionDto } from './dto/create-reaction.dto';
 import { CreateImageNewsDto } from './dto/create-image-news.dto';
 import { CreatePollNewsDto } from './dto/create-poll-news.dto';
@@ -29,6 +31,8 @@ import { FirebaseStorageService } from '../firebase/firebase-storage.service';
 import { NewsFileValidationPipe } from './pipes/news-file-validation.pipe';
 import { CreateTextNewsDto } from './dto/create-text-news.dto';
 import { HttpCache } from '../core/decorators/http-cache.decorator';
+import { RolesGuard } from '../core/guards/roles.guard';
+import { Roles } from '../core/decorators/roles.decorator';
 
 @Controller('news')
 export class NewsController {
@@ -44,6 +48,17 @@ export class NewsController {
   public async getAll(): Promise<NewsItem[]> {
     this.logger.log('GET /news');
     return this.newsService.getAll();
+  }
+
+  /**
+   * Returns aggregate news count and view metrics (super_admin only).
+   */
+  @Get('stats')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin')
+  public async getStats(): Promise<NewsStats> {
+    this.logger.log('GET /news/stats');
+    return this.newsService.getStats();
   }
 
   @Get(':id')

@@ -71,3 +71,7 @@ _Avoid_: Customer Scan (als Nutzer-Historie), Check-in, Einlösung
 **Pass-Statistik**:
 Die zeitraumbezogene Nutzungsauswertung der Pass-Scans einer Nutzerin oder eines Nutzers (aktueller Monat oder aktuelles Jahr) inklusive Nutzungsanzahl und der jüngsten Scans.
 _Avoid_: Pass-Report, Scan-Statistik, Benefit-Historie
+
+**Offene Kontaktanfrage**:
+Eine Kontaktanfrage, auf die noch keine Admin-Antwort erfolgt ist (einschließlich Altbeständen ohne explizite Antwort-Markierung) — unabhängig davon, ob sie separat als bearbeitet markiert wurde.
+_Avoid_: Unbearbeitete Anfrage (alleinstehend, da mehrdeutig mit dem Bearbeitet-Status)

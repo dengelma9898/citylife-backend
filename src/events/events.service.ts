@@ -7,8 +7,10 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { AggregateField } from 'firebase-admin/firestore';
 import { getDefaultCacheTtlMs } from '../core/cache/cache.config';
 import { Event, DailyTimeSlot } from './interfaces/event.interface';
+import { EventStats } from './interfaces/event-stats.interface';
 import { CreateEventDto } from './dto/create-event.dto';
 import { EventsCountQueryDto, EventsListQueryDto } from './dto/events-list-query.dto';
 import { EventsCountResponse, EventsListResponse } from './dto/events-list-response.dto';
@@ -32,6 +34,12 @@ import {
 } from './utils/event-list-filter.util';
 import { paginateEvents, sortEvents } from './utils/event-list-sort.util';
 import { eventsToCsv } from './utils/events-export.util';
+
+const EVENT_STATS_AGGREGATE_SPEC = {
+  total: AggregateField.count(),
+  totalFavorites: AggregateField.sum('favoriteCount'),
+  averageFavorites: AggregateField.average('favoriteCount'),
+};
 
 @Injectable()
 export class EventsService {
@@ -188,6 +196,27 @@ export class EventsService {
   ): Promise<EventsCountResponse> {
     const { filteredEvents } = await this.loadScopedEvents(query, isAdmin);
     return { count: filteredEvents.length };
+  }
+
+  /**
+   * Liefert aggregierte Event-Kennzahlen (Gesamt, aktiv inkl. Altbestand, ausstehend, Favoriten).
+   */
+  public async getStats(): Promise<EventStats> {
+    this.logger.debug('Getting event statistics');
+    const collection = this.firebaseService.getFirestore().collection(this.collection);
+    const [aggregateSnapshot, pendingSnapshot] = await Promise.all([
+      collection.aggregate(EVENT_STATS_AGGREGATE_SPEC).get(),
+      collection.where('status', '==', EventStatus.PENDING).count().get(),
+    ]);
+    const { total, totalFavorites, averageFavorites } = aggregateSnapshot.data();
+    const pending = pendingSnapshot.data().count;
+    return {
+      total,
+      active: Math.max(0, total - pending),
+      pending,
+      totalFavorites,
+      averageFavorites,
+    };
   }
 
   /**

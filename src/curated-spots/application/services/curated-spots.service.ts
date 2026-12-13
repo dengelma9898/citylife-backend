@@ -8,7 +8,12 @@ import {
 } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { randomUUID } from 'node:crypto';
-import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
+import {
+  AggregateField,
+  type DocumentReference,
+  type Query,
+  type Transaction,
+} from 'firebase-admin/firestore';
 import { FirebaseService } from '../../../firebase/firebase.service';
 import { toFirestoreData } from '../../../firebase/firebase-mapper.util';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
@@ -21,6 +26,7 @@ import {
   parseKidsProfile,
 } from '../../interfaces/curated-spot.interface';
 import { CuratedSpotUserRatingView } from '../../interfaces/curated-spot-user-rating-view.interface';
+import { CuratedSpotStats } from '../../interfaces/curated-spot-stats.interface';
 import { KidsSearchFilters } from '../../interfaces/kids-search-filters.interface';
 import { CuratedSpotStatus } from '../../domain/enums/curated-spot-status.enum';
 import { KidsAgeGroup } from '../../domain/enums/kids-age-group.enum';
@@ -132,6 +138,49 @@ export class CuratedSpotsService {
   public async listAllForAdmin(): Promise<CuratedSpot[]> {
     const all = await this.findAll();
     return all.filter(s => !s.isDeleted);
+  }
+
+  /**
+   * Returns aggregate counts and rating metrics for non-deleted curated spots.
+   */
+  public async getStats(): Promise<CuratedSpotStats> {
+    this.logger.debug('Getting curated spots statistics');
+    const notDeleted = this.firebaseService
+      .getFirestore()
+      .collection(this.collection)
+      .where('isDeleted', '==', false);
+    const activeQuery = notDeleted.where('status', '==', CuratedSpotStatus.ACTIVE);
+    const [total, pending, kidsSpots, activeMetrics] = await Promise.all([
+      notDeleted.count().get(),
+      notDeleted.where('status', '==', CuratedSpotStatus.PENDING).count().get(),
+      activeQuery.where('kidsProfile', '!=', null).count().get(),
+      this.aggregateActiveMetrics(activeQuery),
+    ]);
+    return {
+      total: total.data().count,
+      pending: pending.data().count,
+      kidsSpots: kidsSpots.data().count,
+      ...activeMetrics,
+    };
+  }
+
+  private async aggregateActiveMetrics(
+    activeQuery: Query,
+  ): Promise<
+    Pick<
+      CuratedSpotStats,
+      'active' | 'totalUserRatings' | 'averageAdminRating' | 'averageUserRating'
+    >
+  > {
+    const snapshot = await activeQuery
+      .aggregate({
+        active: AggregateField.count(),
+        totalUserRatings: AggregateField.sum('userRatingCount'),
+        averageAdminRating: AggregateField.average('adminRating'),
+        averageUserRating: AggregateField.average('userRatingAverage'),
+      })
+      .get();
+    return snapshot.data();
   }
 
   public async getByIdForApp(id: string): Promise<CuratedSpot> {

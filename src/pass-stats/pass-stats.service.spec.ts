@@ -104,6 +104,19 @@ describe('PassStatsService', () => {
       expect(end.month).toBe(12);
       expect(result.benefitUseCount).toBe(12);
       expect(result.recentScans).toHaveLength(10);
+      expect(result.recentScans[0].scannedAt).toBe('2026-05-12T12:00:00+02:00');
+      expect(result.recentScans[9].scannedAt).toBe('2026-05-03T12:00:00+02:00');
+    });
+
+    it('should return zero count and empty recentScans when no scans fall inside the period', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-05-15T10:00:00.000Z'));
+      db.seed('users/user-1/pass-scans', {
+        'old-scan': { ...baseDocData, scannedAt: '2026-04-30T23:59:59+02:00' },
+      });
+      const result = await service.getStats('user-1', 'month');
+      expect(result.benefitUseCount).toBe(0);
+      expect(result.recentScans).toEqual([]);
     });
   });
 

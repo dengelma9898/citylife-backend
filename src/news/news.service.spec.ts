@@ -418,4 +418,28 @@ describe('NewsService', () => {
       expect(mockFirebaseStorageService.deleteFile).not.toHaveBeenCalled();
     });
   });
+
+  describe('getStats', () => {
+    it('should aggregate total news count, total views, and average views', async () => {
+      seedNewsItem({ ...mockTextNewsItem, id: 'n1', views: 10 });
+      seedNewsItem({ ...mockTextNewsItem, id: 'n2', views: 30 });
+      const { views: _omitted, ...newsWithoutViews } = mockTextNewsItem;
+      seedNewsItem({ ...newsWithoutViews, id: 'n3' });
+      const result = await service.getStats();
+      expect(result).toEqual({
+        total: 3,
+        totalViews: 40,
+        averageViews: 20,
+      });
+    });
+
+    it('should return zeroes and null average when no news exist', async () => {
+      const result = await service.getStats();
+      expect(result).toEqual({
+        total: 0,
+        totalViews: 0,
+        averageViews: null,
+      });
+    });
+  });
 });

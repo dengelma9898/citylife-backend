@@ -22,6 +22,7 @@ describe('UsersController', () => {
   const mockUsersService = {
     getAll: jest.fn(),
     getBusinessUsersNeedsReview: jest.fn(),
+    getUsersCount: jest.fn(),
     getBusinessUsersNeedsReviewCount: jest.fn(),
     getById: jest.fn(),
     createUserProfile: jest.fn(),
@@ -130,6 +131,21 @@ describe('UsersController', () => {
 
       expect(result).toEqual({ count: 5 });
       expect(usersService.getBusinessUsersNeedsReviewCount).toHaveBeenCalled();
+    });
+  });
+
+  describe('getUsersCount', () => {
+    it('should return total count of users', async () => {
+      mockUsersService.getUsersCount.mockResolvedValue(42);
+      const result = await controller.getUsersCount();
+      expect(result).toEqual({ count: 42 });
+      expect(usersService.getUsersCount).toHaveBeenCalled();
+    });
+
+    it('should register GET count before GET :id so the route is not shadowed', () => {
+      const handlerNames = Object.getOwnPropertyNames(UsersController.prototype);
+      expect(Reflect.getMetadata('path', UsersController.prototype.getUsersCount)).toBe('count');
+      expect(handlerNames.indexOf('getUsersCount')).toBeLessThan(handlerNames.indexOf('getProfile'));
     });
   });
 
@@ -521,6 +537,7 @@ describe('UsersController', () => {
     const reflector = new Reflector();
 
     it.each([
+      'getUsersCount',
       'getBusinessUsersNeedsReview',
       'getPendingBusinessUserReviewsCount',
       'updateNeedsReview',

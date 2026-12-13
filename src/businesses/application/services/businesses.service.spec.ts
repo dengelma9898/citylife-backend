@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BusinessesService } from './businesses.service';
 import { BusinessCategoriesService } from '../../../business-categories/application/services/business-categories.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
+import { InMemoryFirestore } from '../../../firebase/testing/in-memory-firestore';
 import {
   Business,
   BusinessAddress,
@@ -33,6 +34,7 @@ describe('BusinessesService', () => {
     where: jest.Mock;
   };
   let mockFirestore: { collection: jest.Mock };
+  let mockFirebaseService: { getFirestore: jest.Mock };
 
   const mockBusinessCategoriesService = {
     getById: jest.fn(),
@@ -117,6 +119,7 @@ describe('BusinessesService', () => {
     mockFirestore = {
       collection: jest.fn().mockReturnValue(mockCollection),
     };
+    mockFirebaseService = { getFirestore: jest.fn().mockReturnValue(mockFirestore) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BusinessesService,
@@ -125,7 +128,7 @@ describe('BusinessesService', () => {
         { provide: EventsService, useValue: mockEventsService },
         {
           provide: FirebaseService,
-          useValue: { getFirestore: jest.fn().mockReturnValue(mockFirestore) },
+          useValue: mockFirebaseService,
         },
         { provide: NotificationService, useValue: mockNotificationService },
         { provide: DomainEventBus, useValue: mockDomainEventBus },
@@ -336,37 +339,55 @@ describe('BusinessesService', () => {
     });
   });
 
-  describe('getBusinessesByStatus', () => {
-    const mockBusinesses = [
-      ({
-        name: 'Restaurant A',
-        description: 'A great restaurant',
-        contact: mockBusinessContact,
-        address: mockBusinessAddress,
-        categoryIds: ['category1'],
-        keywordIds: ['keyword1'],
-        openingHours: {
-          monday: '09:00-22:00',
-        },
-        benefit: '10% discount',
+  describe('countByStatus', () => {
+    it('should count businesses matching status and hasAccount via Firestore count aggregation', async () => {
+      const db = new InMemoryFirestore();
+      db.seed('businesses', {
+        'biz-1': { status: BusinessStatus.PENDING, hasAccount: true },
+        'biz-2': { status: BusinessStatus.PENDING, hasAccount: true },
+        'biz-3': { status: BusinessStatus.PENDING, hasAccount: false },
+        'biz-4': { status: BusinessStatus.ACTIVE, hasAccount: true },
+      });
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.countByStatus({
         hasAccount: true,
-        status: BusinessStatus.ACTIVE,
-      }),
-    ];
+        status: BusinessStatus.PENDING,
+      });
+      expect(result).toBe(2);
+    });
+  });
 
-    it('should return businesses by status', async () => {
-      mockQuery.get.mockResolvedValue({
-        docs: [toFirestoreDoc(mockBusinesses[0], 'business-1')],
+  describe('getStats', () => {
+    it('should return aggregate business counts by status and account flag', async () => {
+      const db = new InMemoryFirestore();
+      db.seed('businesses', {
+        'biz-1': { status: BusinessStatus.ACTIVE, hasAccount: true },
+        'biz-2': { status: BusinessStatus.ACTIVE, hasAccount: false },
+        'biz-3': { status: BusinessStatus.PENDING, hasAccount: true },
+        'biz-4': { status: BusinessStatus.INACTIVE, hasAccount: false },
       });
-      const result = await service.getBusinessesByStatus({
-        hasAccount: true,
-        status: BusinessStatus.ACTIVE,
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.getStats();
+      expect(result).toEqual({
+        total: 4,
+        active: 2,
+        pending: 1,
+        inactive: 1,
+        withAccount: 2,
       });
-      expect(result).toBeDefined();
-      expect(result).toHaveLength(1);
-      expect(result[0].name).toBe('Restaurant A');
-      expect(mockCollection.where).toHaveBeenCalledWith('status', '==', BusinessStatus.ACTIVE);
-      expect(mockQuery.where).toHaveBeenCalledWith('hasAccount', '==', true);
+    });
+
+    it('should return all zeroes when collection is empty', async () => {
+      const db = new InMemoryFirestore();
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.getStats();
+      expect(result).toEqual({
+        total: 0,
+        active: 0,
+        pending: 0,
+        inactive: 0,
+        withAccount: 0,
+      });
     });
   });
 

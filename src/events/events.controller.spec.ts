@@ -1,5 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
+import { ROLES_KEY } from '../core/decorators/roles.decorator';
 import { EventsController } from './events.controller';
 import { EventsService } from './events.service';
 import { FirebaseStorageService } from '../firebase/firebase-storage.service';
@@ -37,6 +39,7 @@ describe('EventsController', () => {
     bulkUpdateCategory: jest.Mock;
     queryEvents: jest.Mock;
     countEvents: jest.Mock;
+    getStats: jest.Mock;
     exportEventsCsv: jest.Mock;
   };
   let mockUsersService: {
@@ -92,6 +95,7 @@ describe('EventsController', () => {
       bulkUpdateCategory: jest.fn(),
       queryEvents: jest.fn(),
       countEvents: jest.fn(),
+      getStats: jest.fn(),
       exportEventsCsv: jest.fn(),
     };
     mockUsersService = {
@@ -470,6 +474,24 @@ describe('EventsController', () => {
         ['event-1', 'event-2'],
         'category2',
       );
+    });
+  });
+
+  describe('getStats', () => {
+    it('should return aggregate event stats and require super_admin before :id', async () => {
+      const stats = { total: 10, active: 8, pending: 2, totalFavorites: 30, averageFavorites: 3 };
+      mockEventsService.getStats.mockResolvedValue(stats);
+      const result = await controller.getStats();
+      expect(result).toEqual(stats);
+      const handlerNames = Object.getOwnPropertyNames(EventsController.prototype);
+      expect(Reflect.getMetadata('path', EventsController.prototype.getStats)).toBe('stats');
+      expect(handlerNames.indexOf('getStats')).toBeLessThan(handlerNames.indexOf('getById'));
+      const reflector = new Reflector();
+      const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+        EventsController.prototype.getStats,
+        EventsController,
+      ]);
+      expect(roles).toEqual(['super_admin']);
     });
   });
 });

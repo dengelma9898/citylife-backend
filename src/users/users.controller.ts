@@ -78,6 +78,25 @@ export class UsersController {
     return this.usersService.getAll();
   }
 
+  /**
+   * Returns the total count of registered users for super admins.
+   */
+  @Get('count')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Anzahl registrierter User (nur SUPER_ADMIN)' })
+  @ApiResponse({ status: 200, description: 'Anzahl registrierter User' })
+  @ApiResponse({
+    status: 401,
+    description: 'Nicht autorisiert - Nur SUPER_ADMINs können diese Resource aufrufen',
+  })
+  public async getUsersCount(): Promise<{ count: number }> {
+    this.logger.log('GET /users/count');
+    const count = await this.usersService.getUsersCount();
+    return { count };
+  }
+
   @Get('business-users/needs-review')
   @UseGuards(RolesGuard)
   @Roles('super_admin')

@@ -3,6 +3,7 @@ import { NotFoundException, BadRequestException, ConflictException } from '@nest
 import { CuratedSpotsService } from './curated-spots.service';
 import { SpotKeywordsService } from './spot-keywords.service';
 import { FirebaseService } from '../../../firebase/firebase.service';
+import { InMemoryFirestore } from '../../../firebase/testing/in-memory-firestore';
 import { CuratedSpot, KidsProfile } from '../../interfaces/curated-spot.interface';
 import { CuratedSpotStatus } from '../../domain/enums/curated-spot-status.enum';
 import { UpdateCuratedSpotDto } from '../../dto/update-curated-spot.dto';
@@ -855,6 +856,80 @@ describe('CuratedSpotsService', () => {
         expect.objectContaining({ userRatingCount: 3, userRatingAverage: 3 }),
       );
       expect(mockCache.del).toHaveBeenCalledWith('curated-spots:kids:all');
+    });
+  });
+
+  describe('getStats', () => {
+    it('should aggregate counts and rating metrics for active non-deleted curated spots', async () => {
+      const db = new InMemoryFirestore();
+      db.seed('curatedSpots', {
+        'active-kids-rated': {
+          status: CuratedSpotStatus.ACTIVE,
+          isDeleted: false,
+          kidsProfile: { isFree: true },
+          adminRating: 5,
+          userRatingCount: 4,
+          userRatingAverage: 4.5,
+        },
+        'active-unrated-user': {
+          status: CuratedSpotStatus.ACTIVE,
+          isDeleted: false,
+          kidsProfile: null,
+          adminRating: 3,
+          userRatingCount: 0,
+          userRatingAverage: null,
+        },
+        'active-user-rated-only': {
+          status: CuratedSpotStatus.ACTIVE,
+          isDeleted: false,
+          kidsProfile: { isFree: false },
+          adminRating: null,
+          userRatingCount: 6,
+          userRatingAverage: 3.5,
+        },
+        'pending-spot': {
+          status: CuratedSpotStatus.PENDING,
+          isDeleted: false,
+          kidsProfile: { isFree: true },
+          adminRating: 1,
+          userRatingCount: 99,
+          userRatingAverage: 1,
+        },
+        'deleted-spot': {
+          status: CuratedSpotStatus.ACTIVE,
+          isDeleted: true,
+          kidsProfile: { isFree: true },
+          adminRating: 1,
+          userRatingCount: 50,
+          userRatingAverage: 1,
+        },
+      });
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.getStats();
+      expect(result).toEqual({
+        total: 4,
+        active: 3,
+        pending: 1,
+        kidsSpots: 2,
+        totalUserRatings: 10,
+        averageAdminRating: 4,
+        averageUserRating: 4,
+      });
+    });
+
+    it('should return zeroes and null averages when no active rated spots exist', async () => {
+      const db = new InMemoryFirestore();
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.getStats();
+      expect(result).toEqual({
+        total: 0,
+        active: 0,
+        pending: 0,
+        kidsSpots: 0,
+        totalUserRatings: 0,
+        averageAdminRating: null,
+        averageUserRating: null,
+      });
     });
   });
 });

@@ -1,3 +1,4 @@
+import { AggregateField } from 'firebase-admin/firestore';
 import {
   assertSupportedOperator,
   cloneFirestoreRecord,
@@ -11,6 +12,7 @@ import {
   InMemoryDocumentSnapshot,
   InMemoryFirestoreDocumentReference,
 } from './in-memory-firestore-doc';
+import { InMemoryAggregateQuery, InMemoryAggregateSpec } from './in-memory-firestore-aggregate';
 
 interface WhereClause {
   readonly field: string;
@@ -81,17 +83,35 @@ export class InMemoryFirestoreQuery {
   }
 
   /**
+   * Returns an aggregate query counting matching documents.
+   */
+  public count(): InMemoryAggregateQuery<{ count: AggregateField<number> }> {
+    return this.aggregate({ count: AggregateField.count() });
+  }
+
+  /**
+   * Returns an aggregate query evaluating the specified count, sum, and average fields.
+   */
+  public aggregate<T extends InMemoryAggregateSpec>(spec: T): InMemoryAggregateQuery<T> {
+    return new InMemoryAggregateQuery(this.store, () => this.executeMatchingEntries(), spec);
+  }
+
+  /**
    * Executes the query against the in-memory store.
    */
   public async get(): Promise<InMemoryQuerySnapshot> {
     this.store.throwIfQueuedFailure();
+    const matched = this.executeMatchingEntries();
+    const docs = matched.map(entry => this.toSnapshot(entry.id, entry.data));
+    return { docs, empty: docs.length === 0 };
+  }
+
+  private executeMatchingEntries(): Array<{ id: string; data: FirestoreRecord }> {
     const filtered = this.store
       .listCollectionDocuments(this.path)
       .filter(entry => this.matchesAllClauses(entry.data, entry.id));
     const sorted = this.sortEntries(filtered);
-    const limited = this.limitCount !== undefined ? sorted.slice(0, this.limitCount) : sorted;
-    const docs = limited.map(entry => this.toSnapshot(entry.id, entry.data));
-    return { docs, empty: docs.length === 0 };
+    return this.limitCount !== undefined ? sorted.slice(0, this.limitCount) : sorted;
   }
 
   private matchesAllClauses(data: FirestoreRecord, documentId: string): boolean {

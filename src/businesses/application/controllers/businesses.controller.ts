@@ -19,6 +19,7 @@ import {
 } from '@nestjs/common';
 import { BusinessesService } from '../services/businesses.service';
 import { Business } from '../../interfaces/business.interface';
+import { BusinessStats } from '../../interfaces/business-stats.interface';
 import { CreateBusinessDto } from '../../dto/create-business.dto';
 import { BusinessCustomerDto } from '../../dto/business-customer.dto';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
@@ -71,6 +72,19 @@ export class BusinessesController {
   public async getAll(): Promise<Business[]> {
     this.logger.log('GET /businesses');
     return this.businessesService.getAll();
+  }
+
+  /**
+   * Returns aggregate business counts by status and account flag (super_admin only).
+   */
+  @Get('stats')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Aggregierte Business-Statistiken (nur SUPER_ADMIN)' })
+  @ApiResponse({ status: 200, description: 'Aggregierte Business-Statistiken' })
+  public async getStats(): Promise<BusinessStats> {
+    this.logger.log('GET /businesses/stats');
+    return this.businessesService.getStats();
   }
 
   @Get(':id')
@@ -431,13 +445,11 @@ export class BusinessesController {
   })
   public async getPendingApprovalsCount(): Promise<{ count: number }> {
     this.logger.log('GET /businesses/pending-approvals/count');
-
-    const pendingBusinesses = await this.businessesService.getBusinessesByStatus({
+    const count = await this.businessesService.countByStatus({
       hasAccount: true,
       status: BusinessStatus.PENDING,
     });
-
-    return { count: pendingBusinesses.length };
+    return { count };
   }
 
   /** @deprecated Use `GET /feature-flags/business-events` instead. */

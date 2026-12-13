@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { CollectionReference } from 'firebase-admin/firestore';
+import { CollectionReference, Query } from 'firebase-admin/firestore';
 import { DateTime } from 'luxon';
 import { FirebaseService } from '../firebase/firebase.service';
 import { removeUndefined } from '../firebase/firebase-mapper.util';
@@ -44,13 +44,17 @@ export class PassStatsService {
    */
   public async getStats(userId: string, period: PassStatsPeriod): Promise<PassStatsResponse> {
     const { periodStart, periodEnd } = this.getPeriodBounds(period);
-    const scans = await this.findScansInPeriod(userId, periodStart, periodEnd);
+    const periodQuery = this.buildPeriodQuery(userId, periodStart, periodEnd);
+    const [countSnapshot, recentSnapshot] = await Promise.all([
+      periodQuery.count().get(),
+      periodQuery.orderBy('scannedAt', 'desc').limit(RECENT_SCANS_LIMIT).get(),
+    ]);
     return {
       period,
       periodStart,
       periodEnd,
-      benefitUseCount: scans.length,
-      recentScans: scans.slice(0, RECENT_SCANS_LIMIT),
+      benefitUseCount: countSnapshot.data().count,
+      recentScans: recentSnapshot.docs.map(doc => this.toRecord(doc.data(), doc.id)),
     };
   }
 
@@ -117,17 +121,10 @@ export class PassStatsService {
     return true;
   }
 
-  private async findScansInPeriod(
-    userId: string,
-    periodStart: string,
-    periodEnd: string,
-  ): Promise<PassScanRecord[]> {
-    const snapshot = await this.getPassScansCollection(userId)
+  private buildPeriodQuery(userId: string, periodStart: string, periodEnd: string): Query {
+    return this.getPassScansCollection(userId)
       .where('scannedAt', '>=', periodStart)
-      .where('scannedAt', '<=', periodEnd)
-      .orderBy('scannedAt', 'desc')
-      .get();
-    return snapshot.docs.map(doc => this.toRecord(doc.data(), doc.id));
+      .where('scannedAt', '<=', periodEnd);
   }
 
   private getPassScansCollection(userId: string): CollectionReference {

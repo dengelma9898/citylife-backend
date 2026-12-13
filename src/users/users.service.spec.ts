@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { UsersService } from './users.service';
 import { FirebaseService } from '../firebase/firebase.service';
+import { InMemoryFirestore } from '../firebase/testing/in-memory-firestore';
 import { EventsService } from '../events/events.service';
 import { BusinessesService } from '../businesses/application/services/businesses.service';
 import { UserProfile } from './interfaces/user-profile.interface';
@@ -188,14 +189,39 @@ describe('UsersService', () => {
     });
   });
 
+  describe('getUsersCount', () => {
+    it('should count all registered user profiles via Firestore count aggregation', async () => {
+      const db = new InMemoryFirestore();
+      db.seed('users', {
+        'user-1': { email: 'a@example.com' },
+        'user-2': { email: 'b@example.com' },
+        'user-3': { email: 'c@example.com' },
+      });
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.getUsersCount();
+      expect(result).toBe(3);
+    });
+
+    it('should return 0 when no users exist', async () => {
+      const db = new InMemoryFirestore();
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
+      const result = await service.getUsersCount();
+      expect(result).toBe(0);
+    });
+  });
+
   describe('getBusinessUsersNeedsReviewCount', () => {
-    it('should return count of business users that need review', async () => {
-      const mockData = { needsReview: true, isDeleted: false };
-      mockFirebaseService.getFirestore.mockReturnValue(createFirestoreMock(mockData));
-
+    it('should count only non-deleted business users needing review', async () => {
+      const db = new InMemoryFirestore();
+      db.seed('business_users', {
+        'bu-1': { needsReview: true, isDeleted: false },
+        'bu-2': { needsReview: true, isDeleted: false },
+        'bu-3': { needsReview: true, isDeleted: true },
+        'bu-4': { needsReview: false, isDeleted: false },
+      });
+      mockFirebaseService.getFirestore.mockReturnValue(db.asFirestore());
       const result = await service.getBusinessUsersNeedsReviewCount();
-
-      expect(result).toBe(1);
+      expect(result).toBe(2);
     });
   });
 

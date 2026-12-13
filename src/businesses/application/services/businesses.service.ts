@@ -6,6 +6,7 @@ import {
   BusinessContact,
   BusinessCustomer,
 } from '../../interfaces/business.interface';
+import { BusinessStats } from '../../interfaces/business-stats.interface';
 import { CreateBusinessDto } from '../../dto/create-business.dto';
 import { BusinessCustomerDto } from '../../dto/business-customer.dto';
 import { BusinessStatus } from '../../domain/enums/business-status.enum';
@@ -109,19 +110,6 @@ export class BusinessesService {
       throw new NotFoundException('Business not found');
     }
     await docRef.delete();
-  }
-
-  private async findByStatusAndHasAccountFromFirestore(
-    status: BusinessStatus,
-    hasAccount: boolean,
-  ): Promise<Business[]> {
-    const db = this.firebaseService.getFirestore();
-    const snapshot = await db
-      .collection(this.collection)
-      .where('status', '==', status)
-      .where('hasAccount', '==', hasAccount)
-      .get();
-    return snapshot.docs.map(doc => this.toBusiness(doc.data() as Record<string, unknown>, doc.id));
   }
 
   public async getAll(): Promise<Business[]> {
@@ -346,14 +334,46 @@ export class BusinessesService {
     return this.updateInFirestore(id, updatedBusiness);
   }
 
-  public async getBusinessesByStatus(filter: {
+  /**
+   * Counts businesses matching the given status and account flag via Firestore aggregation.
+   */
+  public async countByStatus(filter: {
     hasAccount: boolean;
     status: BusinessStatus;
-  }): Promise<Business[]> {
+  }): Promise<number> {
     this.logger.debug(
-      `Getting businesses with status ${filter.status} and hasAccount ${filter.hasAccount}`,
+      `Counting businesses with status ${filter.status} and hasAccount ${filter.hasAccount}`,
     );
-    return this.findByStatusAndHasAccountFromFirestore(filter.status, filter.hasAccount);
+    const db = this.firebaseService.getFirestore();
+    const snapshot = await db
+      .collection(this.collection)
+      .where('status', '==', filter.status)
+      .where('hasAccount', '==', filter.hasAccount)
+      .count()
+      .get();
+    return snapshot.data().count;
+  }
+
+  /**
+   * Returns aggregate business counts by status and account flag.
+   */
+  public async getStats(): Promise<BusinessStats> {
+    this.logger.debug('Getting business statistics');
+    const collection = this.firebaseService.getFirestore().collection(this.collection);
+    const [total, active, pending, inactive, withAccount] = await Promise.all([
+      collection.count().get(),
+      collection.where('status', '==', BusinessStatus.ACTIVE).count().get(),
+      collection.where('status', '==', BusinessStatus.PENDING).count().get(),
+      collection.where('status', '==', BusinessStatus.INACTIVE).count().get(),
+      collection.where('hasAccount', '==', true).count().get(),
+    ]);
+    return {
+      total: total.data().count,
+      active: active.data().count,
+      pending: pending.data().count,
+      inactive: inactive.data().count,
+      withAccount: withAccount.data().count,
+    };
   }
 
   public async updateHasAccount(id: string, hasAccount: boolean): Promise<Business> {

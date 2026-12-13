@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { Reflector } from '@nestjs/core';
 import { NewsController } from './news.controller';
 import { NewsService } from './news.service';
 import { FirebaseStorageService } from '../firebase/firebase-storage.service';
+import { RolesGuard } from '../core/guards/roles.guard';
+import { ROLES_KEY } from '../core/decorators/roles.decorator';
 import {
   TextNewsItem,
   ImageNewsItem,
@@ -22,6 +25,7 @@ describe('NewsController', () => {
 
   const mockNewsService = {
     getAll: jest.fn(),
+    getStats: jest.fn(),
     getById: jest.fn(),
     createTextNews: jest.fn(),
     createImageNews: jest.fn(),
@@ -96,7 +100,10 @@ describe('NewsController', () => {
           useValue: mockFirebaseStorageService,
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(RolesGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<NewsController>(NewsController);
     newsService = module.get<NewsService>(NewsService);
@@ -356,6 +363,24 @@ describe('NewsController', () => {
       await expect(controller.updateNewsImages('news1', mockFiles)).rejects.toThrow(
         BadRequestException,
       );
+    });
+  });
+
+  describe('getStats', () => {
+    it('should return aggregate news stats and require super_admin before :id', async () => {
+      const stats = { total: 4, totalViews: 100, averageViews: 25 };
+      mockNewsService.getStats.mockResolvedValue(stats);
+      const result = await controller.getStats();
+      expect(result).toEqual(stats);
+      const handlerNames = Object.getOwnPropertyNames(NewsController.prototype);
+      expect(Reflect.getMetadata('path', NewsController.prototype.getStats)).toBe('stats');
+      expect(handlerNames.indexOf('getStats')).toBeLessThan(handlerNames.indexOf('getById'));
+      const reflector = new Reflector();
+      const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+        NewsController.prototype.getStats,
+        NewsController,
+      ]);
+      expect(roles).toEqual(['super_admin']);
     });
   });
 });
