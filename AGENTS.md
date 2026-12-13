@@ -2,8 +2,13 @@
 
 ### Coding standards & tests
 
-- Before committing (even when asked to commit/push directly), run the `code-review` skill against `HEAD` (standards: `CODING_STANDARDS.md`) and `npm run check`.
+- Before pushing or merging to `main`, run `npm run check` and the `code-review` skill against `main` (standards: `CODING_STANDARDS.md`). Skip `code-review` during intermediate `/implement-spec` ticket commits, which review once on the integration branch.
 - Run Jest via `npm test -- <path>` (requires `--experimental-vm-modules`; do not invoke `npx jest` directly).
+- Worktrees: create isolated worktrees with `./scripts/new-worktree.sh <branch> [path] [base]` (symlinks `node_modules`).
+
+### Sibling repos
+
+- `../app/` (Flutter mobile app), `../admin-fe/` (Admin web frontend). Cross-stack specs live under `.scratch/` in this repo.
 
 ### Issue tracker
 

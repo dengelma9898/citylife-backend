@@ -11,6 +11,7 @@ import { ParseFeatureFlagPipe } from '../../dto/parse-feature-flag.pipe';
 import { RolesGuard } from '../../../core/guards/roles.guard';
 import { Roles } from '../../../core/decorators/roles.decorator';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator';
+import { HttpCache } from '../../../core/decorators/http-cache.decorator';
 
 @ApiTags('feature-flags')
 @ApiBearerAuth()
@@ -22,6 +23,7 @@ export class FeatureFlagsController {
   constructor(private readonly featureFlagsService: FeatureFlagsService) {}
 
   @Get()
+  @HttpCache()
   @ApiOperation({
     summary: 'Get all feature flags (clients decide what to show or hide based on them)',
   })
@@ -31,6 +33,7 @@ export class FeatureFlagsController {
   }
 
   @Get(':flag')
+  @HttpCache()
   @ApiParam({ name: 'flag', enum: FeatureFlag })
   @ApiOperation({ summary: 'Get a single feature flag' })
   public async getOne(

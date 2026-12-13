@@ -19,6 +19,7 @@ import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { FileValidationPipe } from '../core/pipes/file-validation.pipe';
 import { FirebaseStorageService } from '../firebase/firebase-storage.service';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 
 @ApiTags('Event Categories')
 @Controller('event-categories')
@@ -39,6 +40,7 @@ export class EventCategoriesController {
   }
 
   @Get()
+  @HttpCache()
   @ApiOperation({ summary: 'Get all event categories' })
   @ApiResponse({ status: 200, description: 'Return all event categories.' })
   findAll(): Promise<EventCategory[]> {

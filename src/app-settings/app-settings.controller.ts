@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Logger } from '@nestjs/common';
 import { AppSettingsService } from './app-settings.service';
+import { HttpCache } from '../core/decorators/http-cache.decorator';
 
 @Controller('app-settings')
 export class AppSettingsController {
@@ -8,6 +9,7 @@ export class AppSettingsController {
   constructor(private readonly appSettingsService: AppSettingsService) {}
 
   @Get()
+  @HttpCache()
   public async getAll(): Promise<any[]> {
     this.logger.log('GET /app-settings');
     return this.appSettingsService.getAll();

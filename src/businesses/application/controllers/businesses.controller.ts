@@ -33,6 +33,7 @@ import { OpeningHoursMapper } from '../mappers/opening-hours.mapper';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { RolesGuard } from '../../../core/guards/roles.guard';
 import { Roles } from '../../../core/decorators/roles.decorator';
+import { HttpCache } from '../../../core/decorators/http-cache.decorator';
 import { FeatureFlagsService } from '../../../feature-flags/application/services/feature-flags.service';
 import { FeatureFlag } from '../../../feature-flags/domain/enums/feature-flag.enum';
 import { UpdateBusinessEventsSettingsDto } from '../dtos/update-business-events-settings.dto';
@@ -66,12 +67,14 @@ export class BusinessesController {
   }
 
   @Get()
+  @HttpCache()
   public async getAll(): Promise<Business[]> {
     this.logger.log('GET /businesses');
     return this.businessesService.getAll();
   }
 
   @Get(':id')
+  @HttpCache()
   public async getById(@Param('id') id: string): Promise<Business> {
     this.logger.log(`GET /businesses/${id}`);
     const business = await this.businessesService.getById(id);

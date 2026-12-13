@@ -1,10 +1,12 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { useContainer } from 'class-validator';
 import helmet from 'helmet';
+import { CORS_HEADERS } from './core/config/cors.constants';
 
 async function bootstrap() {
   // Log-Level basierend auf Umgebung konfigurieren
@@ -23,9 +25,10 @@ async function bootstrap() {
         ? ['error', 'warn']
         : ['log', 'error', 'warn'];
 
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: loggerLevels,
   });
+  app.set('etag', false);
   app.enableShutdownHooks();
 
   // Security-Headers mit Helmet hinzufügen
@@ -87,7 +90,8 @@ async function bootstrap() {
       callback(new Error('Not allowed by CORS'));
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: [...CORS_HEADERS.allowedHeaders],
+    exposedHeaders: [...CORS_HEADERS.exposedHeaders],
     credentials: true,
   });
 
