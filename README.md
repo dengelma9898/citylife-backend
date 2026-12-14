@@ -1,3 +1,11 @@
+> [!CAUTION]
+> **ARCHIVED — MOVED TO MONOREPO**
+>
+> This standalone repository is obsolete and read-only. Active development has moved to **`https://github.com/dengelma9898/nuernbergspots`** under **`backend/`**.
+> Do not make changes here.
+
+---
+
 # citylife-backend
 
 ## Voraussetzungen
